@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dial studio · Universal Dial</title>
+<style>/*PREVIEW_CSS*/</style>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="16" stroke="currentColor" stroke-width="2" stroke-dasharray="2.8 3.48"/><circle cx="20" cy="20" r="10" stroke="currentColor" stroke-width="2"/><path d="M20 20l4-5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+      <h1>Dial studio</h1><small>Universal Dial</small>
+    </div>
+    <div class="actions">
+      <button id="undo" disabled title="Undo the last edit (⌘Z or Ctrl+Z)">↶ Undo</button><button id="reset">Reset all</button>
+      <input type="file" id="layoutFile" accept=".json,application/json" hidden>
+      <button id="openLayout">Open layout</button>
+      <button id="save" title="Save both dials and every edited screen with original and adjusted pixel values">Save layout ↓</button>
+    </div>
+  </header>
+  <div class="toolbar">
+    <label>Screen <select id="screen">%%VIEWS%%</select></label>
+    <label id="settingExample" hidden>Example <select id="settingView">%%SETTINGS%%</select></label>
+    <label>Theme <select id="theme"><option>Black</option><option>Grey</option><option selected>Color</option></select></label>
+    <div class="move"><button id="prev" aria-label="Previous choice">‹</button><span id="position">Home</span><button id="next" aria-label="Next choice">›</button></div>
+    <div class="scale"><button id="real" class="on">Actual size</button><button id="native">1:1 pixels</button>
+      <input id="zoom" type="range" min="50" max="300" step="5" value="100" aria-label="Preview size"><output id="amount">100%</output>
+    </div>
+  </div>
+  <div class="coords">
+    <label>Positions <select id="units"><option value="auto">Relative to layout</option><option value="disk">Inner radius %</option><option value="screen">Screen %</option><option value="px">Pixels</option></select></label>
+    <label>Sizes <select id="sizes"><option value="px">Pixels</option><option value="screen">Screen %</option><option value="diameter">Disk %</option></select></label>
+    <label><input type="checkbox" id="link"> Link edits</label>
+    <p id="instructions"></p>
+  </div>
+  <section class="boards">
+    <article id="a"></article>
+    <article id="b"></article>
+    <aside>
+      <div class="title"><h2>Shared layout</h2><button id="defaults">Reset</button></div>
+      <p id="ref">Button size starts at 2.1″ and adjusts for screen diameter. The gap follows screen width. Icons follow the button.</p>
+      <div id="controls"></div>
+      <div class="home"><label>Home icon <select id="mark"><option>House</option><option>Star</option><option>Scenes</option></select></label><label>Color <input type="color" value="#e13e4c" id="accent"></label></div>
+      <label class="toggle"><input id="guides" type="checkbox"> Show guides</label>
+      <details open id="calibration">
+        <summary>Display calibration</summary>
+        <p>27″ 4K · 3840 × 2160 · 163.18 ppi</p>
+        <div id="ruler" role="img" aria-label="50 millimeter reference ruler"><b></b><b></b><b></b><b></b><b></b><b></b></div>
+        <div id="marking">50 mm</div>
+        <p>Measure the line with a ruler. If it differs, enter its length to correct both previews.</p>
+        <label class="measurement"><input type="number" id="measured" min="15" max="150" step=".1" value="50" aria-label="Measured length"> mm <button id="calibrate">Apply</button><button id="undoCal">Reset</button></label>
+        <p id="calNote"></p>
+      </details>
+    </aside>
+  </section>
+  <footer>
+    <span>Rendered locally with the shared firmware. Changes affect this preview only.</span>
+    <button id="credits">Credits &amp; licenses</button>
+  </footer>
+  <dialog><form method="dialog"><button>Close</button></form><pre>%%NOTICES%%</pre></dialog>
+  <div role="alert" id="error"></div>
+</main>
+<template id="board">
+  <div class="heading">
+    <select class="preset" aria-label="Display profile">%%BOARDS%%<option>Custom</option></select>
+    <label><input type="number" class="side" step="2" min="240" max="800" aria-label="Resolution in pixels"> px</label>
+    <label><input type="number" class="inch" min="1" max="5" step=".01" aria-label="Screen diameter in inches"> in</label>
+  </div>
+  <div class="stage">
+    <div class="meta"><span class="ppi"></span><span class="physical"></span></div>
+    <div class="wrap"><canvas aria-label="Dial render"></canvas><div class="overlay"></div></div>
+    <div class="notice"></div>
+  </div>
+  <div class="measure"></div>
+  <div class="dimensions"></div>
+  <details class="palette">
+    <summary>Background</summary>
+    <div class="tones"></div>
+    <button class="themeReset">Use display defaults</button>
+  </details>
+  <div class="table">
+    <div class="tabs"><button class="type on">Text</button><button class="glyph">Icons</button><button class="sizes">Geometry</button><button class="math">Formulas</button><button class="clear">Reset panel</button></div>
+    <div class="line-editor"></div>
+  </div>
+</template>
+<script type="application/octet-stream" id="wasm">%%WASM%%</script>
+<script>const profiles=%%PROFILES%%;</script>
+<script>/*PREVIEW_JS*/</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+<!-- Adapted for Universal Dial by Unified Dial contributors. Original playlist drawing. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>Playlist</title>
+  <path fill="currentColor" d="M2 4H14V6H2ZM2 9H14V11H2ZM2 14H10V16H2ZM16 4H22V8H18V17A3.5 3.5 0 1 1 16 13.84Z"/>
+</svg>

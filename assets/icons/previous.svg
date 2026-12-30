@@ -1,0 +1,5 @@
+<!-- Adapted for Universal Dial by Unified Dial contributors. See NOTICE.md and assets/ for source licenses. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>MDI skip-previous</title>
+  <path d="M128 64V320H171V64ZM203 192 384 320V64Z" transform="translate(12 12) scale(0.046875 -0.046875) translate(-256 -192)" fill="currentColor" />
+</svg>

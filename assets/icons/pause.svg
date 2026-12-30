@@ -1,0 +1,5 @@
+<!-- Adapted for Universal Dial by Unified Dial contributors. See NOTICE.md and assets/ for source licenses. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>MDI pause</title>
+  <path d="M299 43H384V341H299ZM128 43H213V341H128Z" transform="translate(12 12) scale(0.046875 -0.046875) translate(-256 -192)" fill="currentColor" />
+</svg>

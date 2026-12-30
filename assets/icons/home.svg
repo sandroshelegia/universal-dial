@@ -1,0 +1,5 @@
+<!-- Adapted for Universal Dial by Unified Dial contributors. See NOTICE.md and assets/ for source licenses. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>MDI home-outline</title>
+  <path d="M256 327 363 231V64H320V192H192V64H149V231ZM256 384 43 192H107V21H235V149H277V21H405V192H469Z" transform="translate(12 12) scale(0.046875 -0.046875) translate(-256 -202.5)" fill="currentColor" />
+</svg>

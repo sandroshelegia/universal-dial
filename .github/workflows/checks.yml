@@ -1,0 +1,41 @@
+name: Check dial platform
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [elecrow, waveshare, m5stack]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - run: python tools/check_release.py
+      - run: python tools/setup.py --test
+      - run: esphome compile ${{ matrix.board }}.yaml
+      - run: bash tools/test.sh
+      - if: matrix.board == 'm5stack'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python tests/dashboard_test.py
+          python tests/user_trials.py
+  mac-usb:
+    name: Mac companion and Waveshare USB
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt -r macos/requirements.txt
+      - run: python -m unittest discover -s macos
+      - run: python tools/setup.py --test
+      - run: esphome compile waveshare-usb.yaml
+      - run: python tests/mac_usb.py

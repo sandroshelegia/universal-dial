@@ -1,0 +1,5 @@
+<!-- Adapted for Universal Dial by Unified Dial contributors. See NOTICE.md and assets/ for source licenses. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>MDI arrow-left</title>
+  <path d="M427 213V171H171L288 53L258 23L89 192L258 361L288 331L171 213Z" transform="translate(12 12) scale(0.046875 -0.046875) translate(-258 -192)" fill="currentColor" />
+</svg>

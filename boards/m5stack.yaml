@@ -1,0 +1,90 @@
+# M5Stack Dial. Example port with internal RAM and a switch behind the touchscreen.
+substitutions:
+  board_name: m5stack
+  board_title: "M5Stack Dial"
+  side: "240"
+  # Physical diameter controls navigation. Use the shared compact geometry.
+  display_inches: "1.28"
+  press_button: "true"
+  frame_budget_ms: "50"
+  panel_inverted: "false"
+  darkness: "50"
+  grey_mix: "50"
+
+esp32:
+  variant: esp32s3
+  flash_size: 8MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+esphome:
+  on_boot:
+    - priority: 800
+      then:
+        - output.turn_on: power_hold
+        - lambda: |-
+            gpio_set_direction(GPIO_NUM_14, GPIO_MODE_OUTPUT);
+            gpio_set_level(GPIO_NUM_14, 0);
+            delay(5);
+            gpio_set_direction(GPIO_NUM_14, GPIO_MODE_INPUT);
+            delay(50);
+
+i2c:
+  sda: GPIO11
+  scl: GPIO12
+  frequency: 400kHz
+spi:
+  mosi_pin: GPIO5
+  clk_pin: GPIO6
+output:
+  - platform: gpio
+    id: power_hold
+    pin: GPIO46
+  - platform: ledc
+    id: bl_pwm
+    pin: GPIO9
+    frequency: 1000Hz
+display:
+  - platform: mipi_spi
+    id: panel
+    model: GC9A01A
+    cs_pin: GPIO7
+    dc_pin: GPIO4
+    reset_pin: GPIO8
+    invert_colors: true
+    data_rate: 40MHz
+    byte_order: big_endian
+    buffer_size: 12.5%
+    auto_clear_enabled: false
+    update_interval: never
+    lambda: |-
+      (void) it;
+
+# Resolve a physical click before emitting any associated touch.
+touchscreen:
+  - platform: ft5x06
+    display: panel
+    address: 0x38
+    update_interval: 20ms
+    on_touch:
+      - lambda: ud::touchBegin(touch.x, touch.y, touches.size()==1);
+    on_update:
+      - lambda: ud::touchUpdate(touches);
+    on_release:
+      - lambda: ud::touchEnd(true);
+binary_sensor:
+  - platform: gpio
+    id: front_button
+    pin: {number: GPIO42, inverted: true, mode: INPUT_PULLUP}
+    filters: [delayed_on_off: 12ms]
+    on_press:
+      - lambda: if (ud::contact.click(millis())) ud::press();
+sensor:
+  - platform: rotary_encoder
+    id: knob
+    pin_a: {number: GPIO40, mode: INPUT_PULLUP}
+    pin_b: {number: GPIO41, mode: INPUT_PULLUP}
+    on_clockwise:
+      - lambda: ud::turn(1);
+    on_anticlockwise:
+      - lambda: ud::turn(-1);

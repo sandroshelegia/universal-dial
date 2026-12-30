@@ -1,0 +1,5 @@
+<!-- Adapted for Universal Dial by Unified Dial contributors. See NOTICE.md and assets/ for source licenses. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>MDI ceiling-light</title>
+  <path d="M171 256H235V363H277V256H341L427 85H85ZM299 64Q299 46 286.5 33.5Q274 21 256.0 21.0Q238 21 225.5 33.5Q213 46 213 64Z" transform="translate(12 12) scale(0.046875 -0.046875) translate(-256 -192)" fill="currentColor" />
+</svg>

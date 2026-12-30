@@ -1,0 +1,5 @@
+<!-- Adapted for Universal Dial by Unified Dial contributors. See NOTICE.md and assets/ for source licenses. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>MDI arrow-split-horizontal + slash</title>
+  <path fill="currentColor" d="M8 18H11V15H2V13H10L13 16V18H16L12 22Z M12 2L8 6H11V8L14 11H22V9H13V6H16Z M2 9H6L8 11H2Z M16 13H22V15H18Z M2 3.4L3.4 2L22 20.6L20.6 22Z"/>
+</svg>

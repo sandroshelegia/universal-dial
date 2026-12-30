@@ -1,0 +1,201 @@
+substitutions:
+  board_name: elecrow
+  board_title: "Elecrow 2.1″"
+  side: "480"
+  display_inches: "2.10"
+  press_button: "true"
+  frame_budget_ms: "76"
+  panel_inverted: "false"
+  darkness: "50"
+  grey_mix: "50"
+external_components:
+  - source: boards/components
+    components: [dial_rgb]
+dial_rgb:
+esphome:
+  includes:
+    - boards/encoders
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: |-
+            ud::input::start(ud::input::Alternating, GPIO_NUM_4, GPIO_NUM_42);
+            ud::readTurn=ud::input::read;
+            ud::readHint=ud::input::hint;
+            ud::cancelTurn=ud::input::cancel;
+    - priority: 850
+      then:
+        # Finish the hardware reset before ESPHome continues to display setup.
+        - lambda: |-
+            id(lcd_power).turn_on();
+            id(display_reset).turn_on();
+            delay(100);
+            id(display_reset).turn_off();
+            delay(100);
+            id(tp_reset).turn_on();
+            delay(100);
+            id(tp_reset).turn_off();
+            delay(120);
+            id(tp_reset).turn_on();
+            delay(120);
+            id(tp_intr).turn_on();
+i2c:
+  frequency: 100kHz
+  sda: GPIO38
+  scl: GPIO39
+  id: bus_a
+  scan: true
+
+pcf8574:
+  - id: pcf
+    address: 0x21
+
+output:
+  - platform: ledc
+    pin: GPIO6
+    id: bl_pwm
+    frequency: 19531Hz
+  - platform: gpio
+    setup_priority: 860
+    id: lcd_power
+    pin:
+      pcf8574: pcf
+      number: 3
+      mode:
+        output: true
+  - platform: gpio
+    setup_priority: 860
+    id: tp_reset
+    pin:
+      pcf8574: pcf
+      number: 0
+      mode:
+        output: true
+  - platform: gpio
+    setup_priority: 860
+    id: display_reset
+    pin:
+      pcf8574: pcf
+      number: 4
+      mode:
+        output: true
+      inverted: true
+  - platform: gpio
+    setup_priority: 860
+    id: tp_intr
+    pin:
+      pcf8574: pcf
+      number: 2
+      mode:
+        output: true
+
+# ------------------------------------------------------------------
+# Display / touch, based on the Elecrow reference.
+# ------------------------------------------------------------------
+spi:
+  clk_pin: GPIO2
+  mosi_pin: GPIO1
+
+touchscreen:
+  platform: cst816
+  display: panel
+  skip_probe: true
+  update_interval: 25ms
+  address: 0x15
+  on_touch:
+    - lambda: ud::touchBegin(touch.x, touch.y, touches.size()==1);
+  on_update:
+    - lambda: ud::touchUpdate(touches);
+  on_release:
+    - lambda: ud::touchEnd();
+binary_sensor:
+  - platform: gpio
+    id: knob_click
+    pin: {pcf8574: pcf, number: 5, mode: INPUT, inverted: true}
+    filters: [delayed_on_off: 15ms]
+    on_press:
+      - lambda: ud::knobDown();
+    on_release:
+      - lambda: ud::knobUp();
+display:
+  - platform: st7701s
+    id: panel
+    update_interval: never
+    spi_mode: MODE3
+    color_order: RGB
+    invert_colors: false
+    dimensions:
+      width: 480
+      height: 480
+    cs_pin: GPIO16
+    de_pin: GPIO40
+    hsync_pin: GPIO15
+    vsync_pin: GPIO7
+    pclk_pin: GPIO41
+    data_pins:
+      red: [46, 3, 8, 18, 17]
+      green: [14, 13, 12, 11, 10, 9]
+      blue: [5, 45, 48, 47, 21]
+    hsync_front_porch: 20
+    hsync_pulse_width: 10
+    hsync_back_porch: 10
+    vsync_front_porch: 8
+    vsync_pulse_width: 10
+    vsync_back_porch: 10
+    pclk_frequency: 15.8MHz
+    pclk_inverted: true
+    init_sequence:
+      - [0x01]
+      - delay 120ms
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x10]
+      - [0xC0, 0x3B, 0x00]
+      - [0xC1, 0x0B, 0x02]
+      - [0xC2, 0x00, 0x02]
+      - [0xCC, 0x10]
+      - [0xCD, 0x08]
+      - [0xB0, 0x02, 0x13, 0x1B, 0x0D, 0x10, 0x05, 0x08, 0x07, 0x07, 0x24, 0x04, 0x11, 0x0E, 0x2C, 0x33, 0x1D]
+      - [0xB1, 0x05, 0x13, 0x1B, 0x0D, 0x11, 0x05, 0x08, 0x07, 0x07, 0x24, 0x04, 0x11, 0x0E, 0x2C, 0x33, 0x1D]
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x11]
+      - [0xB0, 0x5D]
+      - [0xB1, 0x43]
+      - [0xB2, 0x81]
+      - [0xB3, 0x80]
+      - [0xB5, 0x43]
+      - [0xB7, 0x85]
+      - [0xB8, 0x20]
+      - [0xC1, 0x78]
+      - [0xC2, 0x78]
+      - [0xD0, 0x88]
+      - [0xE0, 0x00, 0x00, 0x02]
+      - [0xE1, 0x03, 0xA0, 0x00, 0x00, 0x04, 0xA0, 0x00, 0x00, 0x00, 0x20, 0x20]
+      - [0xE2, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+      - [0xE3, 0x00, 0x00, 0x11, 0x00]
+      - [0xE4, 0x22, 0x00]
+      - [0xE5, 0x05, 0xEC, 0xA0, 0xA0, 0x07, 0xEE, 0xA0, 0xA0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+      - [0xE6, 0x00, 0x00, 0x11, 0x00]
+      - [0xE7, 0x22, 0x00]
+      - [0xE8, 0x06, 0xED, 0xA0, 0xA0, 0x08, 0xEF, 0xA0, 0xA0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+      - [0xEB, 0x00, 0x00, 0x40, 0x40, 0x00, 0x00, 0x00]
+      - [0xED, 0xFF, 0xFF, 0xFF, 0xBA, 0x0A, 0xBF, 0x45, 0xFF, 0xFF, 0x54, 0xFB, 0xA0, 0xAB, 0xFF, 0xFF, 0xFF]
+      - [0xEF, 0x10, 0x0D, 0x04, 0x08, 0x3F, 0x1F]
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x13]
+      - [0xEF, 0x08]
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x00]
+      - [0x36, 0x08]
+      - [0x3A, 0x60]
+      - [0x11]
+      - delay 100ms
+      - [0x29]
+      - delay 50ms
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+psram:
+  mode: octal
+  speed: 80MHz

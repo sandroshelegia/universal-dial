@@ -1,0 +1,11 @@
+# Optional USB companion. Include this package only on a board with a
+# compatible USB serial connection.
+esphome:
+  on_boot:
+    - priority: 600
+      then:
+        - lambda: ud::usbMedia=[](uint32_t now){ud::waveshare::usb.tick(now);};
+external_components:
+  - source: boards/components
+    components: [dial_usb]
+dial_usb:

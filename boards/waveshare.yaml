@@ -1,0 +1,85 @@
+substitutions:
+  board_name: waveshare
+  board_title: "Waveshare 1.8″"
+  side: "360"
+  display_inches: "1.80"
+  press_button: "false"
+  frame_budget_ms: "48"
+  panel_inverted: "true"
+  darkness: "60"
+  grey_mix: "60"
+esphome:
+  includes:
+    - boards/encoders
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: |-
+            if(ud::screen && ud::waveshare::initMotor(id(panel_bus))){
+              ud::screen->hapticAvailable=true;
+              ud::feedback=ud::waveshare::pulse;
+            }
+            ud::input::start(ud::input::Burst, GPIO_NUM_7, GPIO_NUM_8);
+            ud::supportsPartial=true;
+            ud::readTurn=ud::input::read;
+            ud::readHint=ud::input::hint;
+            ud::cancelTurn=ud::input::cancel;
+external_components:
+  - source: boards/components
+    components: [cst816]
+spi:
+  type: quad
+  clk_pin: 13
+  data_pins: [15,16,17,18]
+i2c:
+  id: panel_bus
+  sda: 11
+  scl: 12
+  frequency: 400kHz
+  scan: true
+display:
+  - platform: mipi_spi
+    id: panel
+    model: JC3636W518V2
+    data_rate: 80MHz
+    color_order: rgb
+    byte_order: big_endian
+    cs_pin: 14
+    reset_pin: 21
+    invert_colors: true
+    auto_clear_enabled: false
+    update_interval: never
+    lambda: |-
+      // The UI sends RGB565 frames directly.
+      (void) it;
+output:
+  - platform: ledc
+    id: bl_pwm
+    pin: 47
+    frequency: 10000 Hz
+touchscreen:
+  - platform: cst816
+    display: panel
+    reset_pin: 10
+    # This board can identify the chip but miss its interrupt edges.
+    # The adapter starts polling only after the reset and probe succeed.
+    update_interval: 20ms
+    touch_timeout: 45ms
+    on_touch:
+      - lambda: ud::touchBegin(touch.x, touch.y, touches.size()==1);
+    on_update:
+      - lambda: ud::touchUpdate(touches);
+    on_release:
+      - lambda: ud::touchEnd();
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+psram:
+  mode: octal
+  speed: 80MHz

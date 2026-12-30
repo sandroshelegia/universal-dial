@@ -1,0 +1,212 @@
+substitutions:
+  camera_host: ""
+esphome:
+  build_path: build/${board_name}
+  name: ${dial_name}
+  friendly_name: ${dial_title}
+  includes:
+    - firmware
+  on_boot:
+    - priority: 550
+      then:
+        - lambda: |-
+            constexpr auto layout=dial_ui::Geometry::forPanel(${side},${display_inches});
+            static_assert(${display_inches} > 0, "Specify the active screen diameter in inches");
+            static_assert(layout.valid(), "Check button, disk and orbit dimensions");
+            ud::viewer.host="${camera_host}";
+            ud::begin(id(dial_api),layout,${press_button},{${darkness},${grey_mix}},${panel_inverted},${frame_budget_ms});
+logger:
+  level: INFO
+wifi:
+  power_save_mode: none
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  reboot_timeout: 0s
+ota:
+  - platform: esphome
+    encryption:
+time:
+  - platform: homeassistant
+    id: ha_clock
+    timezone: ${dial_timezone}
+api:
+  id: dial_api
+  encryption:
+    key: !secret api_key
+  homeassistant_states: true
+  homeassistant_services: true
+  reboot_timeout: 0s
+  actions:
+    - action: wifi_scan
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda |-
+              root["accepted"]=localwifi::radio.scan(esphome::millis());
+    - action: wifi_status
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda |-
+              auto &radio=localwifi::radio;
+              root["status"]=radio.status;
+              root["request"]=radio.request;
+              char ssid[33]{};
+              root["ssid"]=localwifi::station()->wifi_ssid_to(ssid);
+              auto list=root["networks"].to<JsonArray>();
+              for(const auto &item:radio.networks){
+                auto row=list.add<JsonObject>();
+                row["name"]=item.name;
+                row["signal"]=item.signal;
+              }
+    - action: wifi_join
+      variables:
+        ssid: string
+        password: string
+        request_id: string
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda |-
+              root["accepted"]=!ud::settings.restarting && localwifi::radio.join(ssid,password,request_id,esphome::millis());
+    - action: seed_weather_history
+      variables:
+        entity: string
+        unit: string
+        day: int
+        low: float
+        high: float
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda |-
+              root["accepted"]=ud::seedWeather(entity,unit,day,low,high);
+    - action: read_settings
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda |-
+              ud::profileResponse(root,ud::settings.raw);
+              root["theme_tuning"] = true;
+              root["settings_order"] = true;
+              for(int id:ud::Profile::defaultSettingsOrder)root["settings_defaults"].add(id);
+              root["settings_slot"] = true;
+              root["icon_colors"] = true;
+              root["home_icon_choice"] = true;
+              root["clock_reading_style"] = true;
+              root["climate_scale"] = true;
+              root["room_sensor_modes"] = true;
+              root["clock_range_without_room"] = true;
+              root["light_group_editor"] = true;
+              const auto *unit = ud::screen ? ud::screen->clockThermostat() : nullptr;
+              root["clock_thermostat_entity"] = unit ? unit->entity.c_str() : "";
+              root["revision"] = ud::settings.revision();
+              if(const auto *weather=ud::weatherSource()){
+                root["forecast_days"]=std::max(0,int(weather->daily.size())-weather->firstDay);
+                root["forecast_hours"]=weather->hourly.size();
+                root["weather_day"]=ud::settings.profile.day;
+                root["weather_unit"]=weather->unit;
+                const auto range=weather->range(ud::settings.profile.day);
+                if(range.valid()){
+                  root["weather_low"]=range.low;
+                  root["weather_high"]=range.high;
+                }
+              }
+              root["board"] = "${board_name}";
+              root["title"] = "${board_title}";
+              root["side"] = ${side};
+              root["press_button"] = ${press_button};
+              root["display_inches"] = ${display_inches};
+              root["compact"] = ud::panelGeometry.compact;
+              root["wifi"] = true;
+              root["local_wifi_setup"] = true;
+              root["mac_supported"] = ud::usbMedia!=nullptr;
+              if(ud::usbMedia)root["mac_clock_options"] = true;
+              root["mac_online"] = ud::screen && ud::screen->mac.online();
+              root["haptics"] = ud::screen && ud::screen->hapticAvailable;
+              if(ud::screen && ud::screen->hapticAvailable){
+                root["haptic_events"]=true;
+                root["haptic_alerts_only"]=true;
+              }
+              for(const auto &module:ud::specs)
+                if(std::string_view(module.type)=="cameras") root["camera_limit"]=module.limit;
+              root["camera_request_ms"]=ud::CameraViewer::requestMs;
+              root["camera_supported"] = ud::screen && ud::screen->photoSupported;
+              root["camera_configured"] = ud::viewer.host && *ud::viewer.host;
+              root["max_buttons"] = ud::settings.maxButtons;
+              root["min_edge"] = ud::panelGeometry.minEdge;
+              root["minimum_button_mm"] = dial_ui::Geometry::minimumButtonMm;
+              root["radius"] = ud::panelGeometry.radius;
+              root["icon_px"] = ud::panelGeometry.iconSize(false);
+              root["home_icon_px"] = ud::panelGeometry.iconSize(true);
+              root["orbit"] = ud::panelGeometry.orbit;
+              root["disk"] = ud::panelGeometry.disk;
+              root["darkness"] = ${darkness};
+              root["grey_mix"] = ${grey_mix};
+    - action: read_profile_part
+      variables:
+        offset: int
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda |-
+              root["revision"] = ud::settings.revision();
+              root["part"] = ud::profilePart(ud::settings.raw,offset);
+    - action: save_settings
+      variables:
+        settings: string
+        revision: string
+      supports_response: only
+      then:
+        - api.respond:
+            data: !lambda |-
+              auto reply = ud::save(settings, revision);
+              root["status"] = reply.status;
+              root["message"] = reply.message;
+interval:
+  - interval: 30s
+    startup_delay: 5s
+    then:
+      - if:
+          condition:
+            lambda: return ud::forecastDue();
+          then:
+            - homeassistant.action:
+                action: weather.get_forecasts
+                data:
+                  entity_id: !lambda return ud::weatherSource()->entity;
+                  type: daily
+                capture_response: true
+                response_template: >-
+                  {% set ns = namespace(rows=[]) %}
+                  {% for row in (response.values() | first).forecast[:5] %}
+                    {% set day = as_local(as_datetime(row.datetime)) %}
+                    {% set ns.rows = ns.rows + [[day.strftime('%a'), row.condition | default('unknown'), row.templow | default(none), row.temperature | default(none), 1 if day.date() == now().date() else 0]] %}
+                  {% endfor %}
+                  {{ ns.rows }}
+                on_success:
+                  - lambda: |-
+                      ud::updateForecast(response["response"],false);
+            - homeassistant.action:
+                action: weather.get_forecasts
+                data:
+                  entity_id: !lambda return ud::weatherSource()->entity;
+                  type: hourly
+                capture_response: true
+                response_template: >-
+                  {% set ns = namespace(rows=[]) %}
+                  {% set start = ((as_timestamp(now()) + 1800) // 3600 + 2) * 3600 %}
+                  {% for row in (response.values() | first).forecast %}
+                    {% set stamp = as_timestamp(row.datetime) %}
+                    {% if stamp >= start and ns.rows | length < 4 and (stamp - start) % 7200 == 0 %}
+                      {% set ns.rows = ns.rows + [[as_local(as_datetime(row.datetime)).strftime('%H:%M'), row.condition | default('unknown'), none, row.temperature | default(none)]] %}
+                    {% endif %}
+                  {% endfor %}
+                  {{ ns.rows }}
+                on_success:
+                  - lambda: |-
+                      ud::updateForecast(response["response"],true);
+  - interval: 16ms
+    startup_delay: 500ms
+    then:
+      - lambda: ud::tick(id(panel),id(bl_pwm),id(ha_clock)->now());

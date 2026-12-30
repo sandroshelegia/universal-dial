@@ -1,0 +1,6 @@
+<!-- Adapted for Universal Dial by Unified Dial contributors. See NOTICE.md and assets/ for source licenses. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>MDI laptop and play</title>
+  <path d="M85 320H427V107H85ZM427 64Q444 64 456.5 76.5Q469 89 469 107V320Q469 338 456.5 350.5Q444 363 427 363H85Q68 363 55.5 350.5Q43 338 43 320V107Q43 89 55.5 76.5Q68 64 85 64H0V21H512V64Z" transform="translate(12 12) scale(0.0390625 -0.0390625) translate(-256 -192)" fill="currentColor" />
+  <path d="M171 338V40L405 189Z" transform="translate(12 11.2857) scale(0.01953125 -0.01953125) translate(-288 -189)" fill="currentColor" />
+</svg>

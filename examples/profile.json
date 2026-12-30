@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "theme": "color",
+  "brightness": 80,
+  "idle_seconds": 30,
+  "modules": [
+    {"type":"lights","enabled":true,"items":[
+      {"name":"Island","entity":"light.island","icon":"pendant"},
+      {"name":"Desk","entity":"light.desk","icon":"lamp"},
+      {"name":"Patio","entity":"light.patio","icon":"yard"}
+    ]},
+    {"type":"climate","enabled":true,"items":[{"name":"Living room","entity":"climate.living_room","icon":"ac"}]},
+    {"type":"weather","enabled":true,"items":[{"name":"Outside","entity":"weather.home","icon":"weather"}]},
+    {"type":"media","enabled":true,"items":[{"name":"Speaker","entity":"media_player.speaker","icon":"music"}]},
+    {"type":"scenes","enabled":true,"items":[{"name":"Reading","entity":"scene.reading","icon":"scene"}]}
+  ]
+}

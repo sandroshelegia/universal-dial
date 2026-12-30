@@ -1,0 +1,43 @@
+name: Build USB installer and optional draft
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a private draft for review from a version tag
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt ziglang==0.14.1 playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tools/check_release.py --archive
+      - name: Build generic USB images
+        run: |
+          for board in elecrow waveshare m5stack; do
+            python tools/public_build.py "$board"
+          done
+      - name: Package and test the installer
+        run: |
+          export ZIG="$(python -c 'import pathlib, ziglang;print(pathlib.Path(ziglang.__file__).parent/"zig")')"
+          python tools/preview/build.py
+          python tools/site.py
+          python tests/installer_test.py
+      - name: Create draft for manual review
+        if: inputs.draft && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/release/* --verify-tag --draft \
+            --title "Universal Dial $GITHUB_REF_NAME" \
+            --notes "USB preview. M5Stack Dial is untested. Project source, generated and managed sources, component records, notices and SHA-256 checksums are attached. Review docs/gpl-review.md before publication."

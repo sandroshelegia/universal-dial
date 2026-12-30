@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install Universal Dial</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101418;color:#f7f7fa;font:16px/1.55 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:36px 22px 76px}header,footer{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}header{font-weight:650}header b{color:#78e6c0}h1{font-size:clamp(36px,7vw,60px);line-height:1.06;letter-spacing:-.05em;margin:48px 0 18px}h2{font-size:23px;letter-spacing:-.03em;margin:0 0 12px}p,li,small{color:#c6d0d9}a{color:#88d9ff;text-underline-offset:4px}section{border-top:1px solid #37424b;padding:24px 0}img{display:block;width:94%;max-width:670px;margin:32px auto}fieldset{border:0;padding:0;margin:16px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}label{cursor:pointer}fieldset label{border:1px solid #48545e;background:#1c232a;padding:14px;border-radius:14px}fieldset label:has(:checked){border-color:#78e6c0;background:#19352e}input{accent-color:#78e6c0}small{display:block;margin:5px 0}button{padding:13px 22px;border:0;border-radius:99px;background:#78e6c0;color:#092c22;font:600 16px system-ui;cursor:pointer}button:disabled{opacity:.45;cursor:default}#warning{color:#ffc78b}pre{background:#1c232a;border-radius:10px;padding:16px;overflow:auto}li{margin:.6em 0}summary{cursor:pointer;font-weight:600}footer{margin-top:32px;font-size:14px}
+</style></head><body><main>
+<header><b>◉ &nbsp; Universal Dial</b><a href="demo/">Try the settings demo</a></header>
+<h1>Set up your dial</h1><p>Connect a dial to Home Assistant using a USB data cable and a computer running Chrome or Edge. Allow a few minutes. No coding required.</p>
+<img src="screens-480.png" alt="Clock, home shortcuts and light controls on a round dial" id="preview">
+<section><h2>1 &nbsp; Choose your hardware</h2>
+<p>Match the display and board revision. USB can identify the processor but cannot distinguish these displays.</p>
+<fieldset aria-label="Dial model">
+<label><input type="radio" name="model" value="elecrow"> Elecrow 2.1″<small>480 × 480 · ST7701S<br>16 MB · press knob</small></label>
+<label><input type="radio" name="model" value="waveshare"> Waveshare 1.8″<small>360 × 360 · JC3636W518V2<br>16 MB · touch Back</small></label>
+<label><input type="radio" name="model" value="m5stack"> M5Stack Dial<small>240 × 240 · GC9A01<br>8 MB · Untested on hardware</small></label>
+</fieldset>
+<p id="warning">USB preview. M5Stack Dial is untested. Installing replaces the existing firmware. Back up your settings first. Erasing clears Wi-Fi and pairing data. Use a spare device for first testing.</p>
+<label><input id="confirm" type="checkbox" disabled> I checked the model and have a backup.</label>
+<p id="status" role="status">Choose a model to continue.</p><div id="mount"></div>
+<details><summary>USB troubleshooting and manual download</summary><p>Use a data cable, close serial monitors and unplug other boards. Select the port that appears when you plug in the dial. If the port is missing, check your board’s boot mode instructions. Keep it plugged in throughout installation.</p><p id="manual">Select a model first.</p></details></section>
+<section><h2>2 &nbsp; Connect to Wi-Fi</h2>
+<p>After installation, follow the USB prompts to join your 2.4 GHz network. If the prompt does not appear, open Settings → Wi-Fi on the dial. Use a trusted network and pair promptly. Firmware updates for this edition use USB. Camera snapshots require a custom build with your local camera host configured.</p></section>
+<section><h2>3 &nbsp; Pair with Home Assistant</h2><ol>
+<li>Open <a href="https://my.home-assistant.io/redirect/integrations/" target="_blank" rel="noopener">Devices &amp; services</a>. Choose the discovered Universal Dial and follow the ESPHome setup. If discovery fails, add ESPHome and enter the dial’s IP address.</li>
+<li>Open the dial’s ESPHome options and allow Home Assistant actions only for a dial you trust. This lets it control devices in your home.</li>
+</ol></section>
+<section><h2>4 &nbsp; Add the settings card</h2>
+<p id="hacs" hidden>Using HACS? Add <a id="repo">the project</a> as a custom dashboard repository, download Universal Dial and refresh Home Assistant. Otherwise use the manual steps below.</p>
+<details open><summary>Manual installation</summary>
+<ol><li><a download href="demo/unified-dial.js">Download unified-dial.js</a>. Use File editor or a shared folder to place it in <code>/config/www/</code>. If you just created <code>www</code>, restart Home Assistant.</li>
+<li>In Settings → Dashboards → ⋮ → Resources, add <code>/local/unified-dial.js</code> as a JavaScript module. Enable advanced mode in your profile if Resources is missing. Refresh the browser.</li></ol></details>
+<p>As an administrator, edit a dashboard, choose Add card and search for <strong>Universal Dial</strong>. Save the card, select your dial and pick the devices to control. Save &amp; restart the dial.</p>
+<details><summary>Manual card configuration</summary><pre>type: custom:unified-dial
+discover: true
+visual: true</pre></details></section>
+<footer><a href="universal-dial-source.zip" download>Project source and build scripts</a><a href="SHA256SUMS">Checksums</a><a href="dial-studio.html">Design Studio</a><a href="dial-preview.html">Screen previews</a><a href="notices.zip">Licenses and credits</a><span>USB preview · BUILD_VERSION</span></footer>
+</main><script type="module" src="install.js"></script></body></html>

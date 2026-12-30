@@ -1,0 +1,8 @@
+substitutions:
+  dial_name: unified-dial
+  dial_title: Universal Dial
+  dial_timezone: UTC
+
+packages:
+  shared: !include common.yaml
+  hardware: !include boards/waveshare.yaml

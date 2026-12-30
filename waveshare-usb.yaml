@@ -1,0 +1,6 @@
+# Waveshare 1.8 with the optional Mac serial link. Standard Wi-Fi and HA stay enabled.
+packages:
+  dial: !include waveshare.yaml
+  usb: !include packages/waveshare_usb.yaml
+esphome:
+  build_path: build/waveshare-usb

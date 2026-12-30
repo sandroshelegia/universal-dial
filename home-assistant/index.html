@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Universal Dial · Dashboard demo</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#edf2f3;color:#172832;font:15px/1.5 system-ui,sans-serif}
+  main{max-width:930px;margin:auto;padding:32px 20px 64px}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  h1{font-size:20px;letter-spacing:-.5px;margin:0}p{color:#536570;margin:4px 0 0}
+  label{font-size:14px;font-weight:500}
+  select{margin-left:8px;padding:9px;font:inherit;background:white;color:inherit;border:1px solid #cad6db;border-radius:9px}
+  unified-dial{box-shadow:0 18px 50px #1d41470a;border-radius:20px}
+  @media(max-width:600px){main{padding:16px 8px}header{padding:0 6px}}
+  @media(prefers-color-scheme:dark){
+    body{background:#10181c;color:#e6eeee;--card-background-color:#1a252b;--primary-text-color:#edf4f5;
+      --secondary-text-color:#abbdc2;--divider-color:#34474f;--primary-color:#66dccc;
+      --text-primary-color:#112827;--error-color:#ffaba2}
+    p{color:#abbdc2}select{background:#1a252b;border-color:#34474f}
+  }
+</style>
+<main>
+  <header>
+    <div><h1>Dashboard demo</h1>
+      <p>Try adding a light or hiding a screen. Refresh to reset all sample dials.</p>
+    </div>
+    <label>Example
+      <select id="board">
+        <option value="elecrow">Wall dial</option>
+        <option value="waveshare">Desk dial</option>
+        <option value="m5stack">M5Stack Dial 1.28″</option>
+      </select>
+    </label>
+  </header>
+  <unified-dial></unified-dial>
+  <p>Offline simulation. All changes stay in this tab.</p>
+</main>
+<script src="unified-dial.js"></script>
+<script>
+(() => {
+  const states = {};
+  function add(id, friendly_name, attributes = {}) {
+    states[id] = { entity_id: id, state: "off", attributes: { friendly_name, ...attributes } };
+  }
+  for (const name of ["Island", "Desk", "Patio", "Ceiling", "Sofa", "Stairs", "Hall", "Entrance", "Reading lamp", "Night light",
+                      "Plant", "Shelf", "Studio", "Kitchen", "Porch", "Garden", "Garage"]) {
+    add("light." + name.toLowerCase().replaceAll(" ", "_"), name);
+  }
+  states["light.island"].state = "on";
+  states["light.patio"].state = "on";
+  add("light.downstairs", "Downstairs", { group_entities: ["light.entrance", "light.hall"] });
+  add("climate.living_room", "Living room",{current_temperature:20.5,temperature:23});
+  add("climate.office", "Office",{current_temperature:22.2,temperature:24});
+  add("camera.entry","Entrance");
+  add("camera.garden","Garden");
+  add("button.open_gate","Open gate");
+  add("button.open_door","Open door");
+  add("script.release_call","Verify call");
+  add("script.open_gate","Gate");
+  add("script.open_door","Door");
+  add("binary_sensor.bell","Doorbell");
+  add("switch.demo_heater","Fireplace");
+  add("select.fire_mode","Fire mode");
+  add("number.flame","Flame");
+  add("sensor.room","Living room",{device_class:"temperature",unit_of_measurement:"°C"});
+  states["sensor.room"].state="21.36";
+  add("sensor.bedroom","Bedroom",{unit_of_measurement:"°C"});
+  states["sensor.bedroom"].state="19.6";
+  add("sensor.match","Match");
+  add("scene.morning","Good Morning");
+  add("scene.night","Good Night");
+  add("climate.upstairs", "Upstairs");
+  add("weather.home", "Outside");
+  add("weather.forecast", "Local weather");
+  states["weather.home"].state = "partlycloudy";
+  states["weather.forecast"].state = "rainy";
+  add("media_player.speaker", "Speaker");
+  add("media_player.tv", "Television");
+  add("scene.reading", "Reading");
+  add("scene.movie", "Movie");
+  add("scene.night", "Good night");
+
+  const initial = {
+    version: 1, theme: "color", brightness: 80, idle_seconds: 30,
+    modules: [
+      { type: "lights", enabled: true, items: [
+        { name: "Island", entity: "light.island", icon: "pendant" },
+        { name: "Desk", entity: "light.desk", icon: "lamp" },
+        { name: "Patio", entity: "light.patio", icon: "yard" }
+      ] },
+      { type: "climate", enabled: true, items: [{ name: "Living room", entity: "climate.living_room", icon: "ac" }] },
+      { type: "weather", enabled: true, items: [{ name: "Outside", entity: "weather.home", icon: "weather" }] },
+      { type: "media", enabled: true, items: [{ name: "Speaker", entity: "media_player.speaker", icon: "music" }] },
+      { type: "scenes", enabled: true, items: [{ name: "Reading", entity: "scene.reading", icon: "scene" }] }
+    ]
+  };
+  // Generated from the board packages and firmware geometry by tools/catalog.py.
+  const panels = {
+    elecrow: {"side": 480, "display_inches": 2.1, "press_button": true, "darkness": 50, "grey_mix": 50, "compact": false, "radius": 46, "orbit": 186, "icon_px": 60, "home_icon_px": 60, "disk": 132, "min_edge": 8, "minimum_button_mm": 7, "max_buttons": 11},
+    m5stack: {"side": 240, "display_inches": 1.28, "press_button": true, "darkness": 50, "grey_mix": 50, "compact": true, "radius": 29, "orbit": 87, "icon_px": 35, "home_icon_px": 39, "disk": 119, "min_edge": 4, "minimum_button_mm": 7, "max_buttons": 8},
+    waveshare: {"side": 360, "display_inches": 1.8, "press_button": false, "darkness": 60, "grey_mix": 60, "compact": false, "radius": 34.5, "orbit": 139.5, "icon_px": 45, "home_icon_px": 45, "disk": 99, "min_edge": 6, "minimum_button_mm": 7, "max_buttons": 11}
+  };
+  const profiles = {
+    m5stack: { ...panels.m5stack, title:"M5Stack Dial 1.28″", profile:JSON.stringify(initial), revision:"1" },
+    elecrow: { ...panels.elecrow, title:"Elecrow 2.1″", profile: JSON.stringify(initial), revision: "1" },
+    waveshare: { ...panels.waveshare, mac_supported:true, mac_clock_options:true, mac_online:false, haptics:true, haptic_events:true, haptic_alerts_only:true, title:"Waveshare 1.8″", profile: JSON.stringify({ ...initial, theme: "grey", modules: [initial.modules[3], initial.modules[0]] }), revision: "1" }
+  };
+  const card = document.querySelector("unified-dial");
+  const board = document.getElementById("board");
+  function choose() {
+    card.setConfig({ prefix: "sample_" + board.value });
+    card.hass = {
+      states, user: { is_admin: true }, config:{unit_system:{temperature:"°C"}},
+      async callWS({ domain, service, service_data, return_response }) {
+        const name = service.split("_")[1], dial = profiles[name];
+        if (!dial || domain !== "esphome" || !return_response) throw Error("Unsupported request");
+        if (service.endsWith("_read_settings")) return { response: { ...dial, board: name, theme_tuning:true, room_sensor_modes: true, icon_colors: true, home_icon_choice:true, clock_reading_style:true } };
+        if (service.endsWith("_save_settings")) {
+          if (service_data.revision !== dial.revision) return { response: { status: "conflict", message: "" } };
+          dial.profile = service_data.settings;
+          dial.revision = String(Number(dial.revision) + 1);
+          return { response: { status: "saved", message: "" } };
+        }
+        throw Error("This demo only simulates profile edits");
+      }
+    };
+  }
+  board.onchange = () => {
+    if (card.busy || (card.dirty && !confirm("Discard unsaved edits and switch dials?"))) {
+      board.value = card.board;
+      return;
+    }
+    choose();
+  };
+  choose();
+})();
+</script>
+</html>

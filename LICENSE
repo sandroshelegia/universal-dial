@@ -1,0 +1,14 @@
+Universal Dial licensing
+Copyright (c) 2026 Unified Dial contributors
+
+Original contributions are licensed under the MIT License in LICENSES/MIT.txt.
+The combined ESPHome firmware is covered as a whole by GNU GPL version 3
+(GPL-3.0-only). See LICENSES/GPL-3.0-only.txt for the full terms. The GPL
+does not replace the MIT permissions on independently usable original code.
+
+The Home Assistant card, standalone tooling and installer source are MIT
+licensed for the project's own code. Third-party code, fonts, artwork and
+dependencies retain their licenses as detailed in NOTICE.md. The ESPHome
+CST816 runtime files are GPLv3, and its Python files are MIT licensed.
+
+This software comes without warranty, to the extent permitted by law.

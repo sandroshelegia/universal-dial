@@ -1,0 +1,18 @@
+{
+  "sunny": "weather",
+  "clear-night": "#b591ff",
+  "partlycloudy": "weather",
+  "cloudy": "#b9c7d6",
+  "fog": "#9ca9b5",
+  "rainy": "#49afff",
+  "pouring": "#408cff",
+  "lightning": "#df8cff",
+  "lightning-rainy": "#df8cff",
+  "hail": "#c5efff",
+  "snowy": "#c5efff",
+  "snowy-rainy": "#c5efff",
+  "windy": "#58dec5",
+  "windy-variant": "#58dec5",
+  "exceptional": "weather",
+  "unknown": "#808080"
+}

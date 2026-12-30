@@ -1,0 +1,4 @@
+firmware/atlas.h linguist-generated=true
+firmware/catalog.h linguist-generated=true
+*.ttf binary
+*.png binary

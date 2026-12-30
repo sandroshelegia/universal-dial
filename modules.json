@@ -1,0 +1,123 @@
+{
+  "lights": {
+    "title": "Lights",
+    "noun": "light",
+    "domain": "light",
+    "limit": 14,
+    "icons": [
+      "lamp",
+      "pendant",
+      "ceiling",
+      "yard",
+      "picture"
+    ],
+    "color": "#ffc107"
+  },
+  "climate": {
+    "title": "Climate",
+    "noun": "unit",
+    "domain": "climate",
+    "limit": 11,
+    "icons": [
+      "ac",
+      "radiator",
+      "fire"
+    ],
+    "color": "#2196f3"
+  },
+  "weather": {
+    "title": "Weather",
+    "noun": "source",
+    "domain": "weather",
+    "limit": 1,
+    "icons": [
+      "weather"
+    ],
+    "color": "#ff9800"
+  },
+  "media": {
+    "title": "Media",
+    "noun": "player",
+    "domain": "media_player",
+    "limit": 1,
+    "icons": [
+      "music"
+    ],
+    "color": "#ff405e"
+  },
+  "mac": {
+    "title": "Computer",
+    "noun": "Mac",
+    "domain": "local",
+    "limit": 1,
+    "icons": [
+      "mac"
+    ],
+    "color": "#a73553"
+  },
+  "scenes": {
+    "title": "Scenes",
+    "noun": "scene",
+    "domain": "scene",
+    "limit": 6,
+    "icons": [
+      "scene"
+    ],
+    "color": "#a870ed"
+  },
+  "cameras": {
+    "title": "Cameras",
+    "noun": "camera",
+    "domain": "camera",
+    "limit": 10,
+    "icons": [
+      "cameras"
+    ],
+    "color": "#00d3a6"
+  },
+  "gate": {
+    "title": "Gate",
+    "noun": "control",
+    "domain": "button",
+    "limit": 5,
+    "icons": [
+      "gate",
+      "door",
+      "snapshot",
+      "bell",
+      "call_guard"
+    ],
+    "color": "#a870ed"
+  },
+  "desk": {
+    "title": "Desk",
+    "noun": "timer",
+    "domain": "local",
+    "limit": 1,
+    "icons": [
+      "desk"
+    ],
+    "color": "#26dff5"
+  },
+  "routines": {
+    "title": "Routines",
+    "noun": "routine",
+    "domain": "scene",
+    "limit": 2,
+    "icons": [
+      "morning",
+      "night"
+    ],
+    "color": "#4b91e6"
+  },
+  "scores": {
+    "title": "Scores",
+    "noun": "team",
+    "domain": "sensor",
+    "limit": 6,
+    "icons": [
+      "scores"
+    ],
+    "color": "#40bb86"
+  }
+}

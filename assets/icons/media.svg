@@ -1,0 +1,5 @@
+<!-- Adapted for Universal Dial by Unified Dial contributors. See NOTICE.md and assets/ for source licenses. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <title>MDI music</title>
+  <path d="M448 384V117Q448 86 426.0 64.5Q404 43 373.0 43.0Q342 43 320.5 64.5Q299 86 299.0 117.0Q299 148 320.5 170.0Q342 192 373 192Q390 192 405 185V310L192 265V75Q192 44 170.0 22.0Q148 0 117.0 0.0Q86 0 64.5 22.0Q43 44 43.0 75.0Q43 106 64.5 127.5Q86 149 117 149Q134 149 149 142V320Z" transform="translate(12 12) scale(0.046875 -0.046875) translate(-245.5 -192)" fill="currentColor" />
+</svg>
