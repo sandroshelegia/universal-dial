@@ -80,6 +80,8 @@ def run(browser):
         assert sizes == expected, sizes
 
     def load_profile(profile):
+        # A previous result also starts with 'Import'. Clear it before reading each file.
+        card("setStatus('')")
         with page.expect_file_chooser() as chooser:
             click("Import")
         chooser.value.set_files({
@@ -359,7 +361,6 @@ def run(browser):
         dict(EMPTY, modules=[dict(first, items=[dict(name="Lamp", icon="lamp", entity=f"light.{i}")
                                                for i in range(15)])]),
     ]:
-        card("setStatus('')")
         load_profile(bad)
         assert "Import failed" in status() and card("draft") == draft
     load_profile(EMPTY)
