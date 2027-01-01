@@ -78,6 +78,7 @@ missing = visible - icons.masters.keys()
 if missing:
     raise ValueError(f'Missing SVGs for {sorted(missing)}')
 art = {key:icons.shapes(icons.masters[key]) for key in sorted(visible)}
+art['weather-cloud-fill'] = [['path', {'fill':'#f9f9f9', 'd':icons.weather_cloud()}]]
 for action, name in dict(up='chevron-up', down='chevron-down', remove='delete-outline',
                          add='plus', reload='refresh', export='download', import_='upload').items():
     art[action.rstrip('_')] = icons.shapes(icons.masters[name])

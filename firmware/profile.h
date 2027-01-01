@@ -171,6 +171,7 @@ inline const char *parse(const std::string &raw, Profile &dest) {
       else if(key=="fieldGrey" && n>=0 && n<=100)p.fieldGrey=n;
       else if(key=="settingsSlot" && n>=0 && n<=32)p.settingsSlot=n;
       else if(key=="settingsMask" && n>=0 && n<=127)p.settingsMask=n;
+      else if(key=="controlSeconds" && (n==20 || n==40 || n==60 || n==120))p.controlSeconds=n;
       else if(key=="idleBrightness" && n>=0 && n<=100)p.idleBrightness=n;
       else if(key=="nightBrightness" && n>=0 && n<=100)p.nightBrightness=n;
       else if(key=="nightStart" && n>=0 && n<1440)p.nightStart=n;
@@ -313,11 +314,12 @@ struct Settings {
   Profile profile;
   std::string raw = initial;
   int maxButtons = int(std::size(specs))+2;
-  bool macSupported=false;
+  bool macSupported=false,cameraSupported=true,profileRecovery=false;
   const char *validate(const std::string &data,Profile &next) const {
     if(auto error=parse(data,next))return error;
     int count=2; // Home and Settings
     for(const auto &m:next.modules)if(m.enabled){
+      if(m.type=="cameras" && !cameraSupported)return "This board does not support Cameras";
       if(m.type=="mac" && !macSupported)return "This board does not support Computer";
       if(m.type!="routines" || next.routinesOnRing)++count;
     }
@@ -327,7 +329,7 @@ struct Settings {
   // Reorder only visible rows. Moving a Module transfers its item vector
   // intact, so existing HA subscriptions still address the original Items.
   template<class Store> bool saveOrder(const std::vector<int> &order,Store persist,int settingsSlot=0) {
-    if(restarting || order.size()!=profile.modules.size())return false;
+    if(restarting || profileRecovery || order.size()!=profile.modules.size())return false;
     JsonDocument doc,source;
     if(deserializeJson(doc,raw) || !source["rows"].set(doc["modules"]))return false;
     auto rows=doc["modules"].as<JsonArray>();
@@ -355,7 +357,7 @@ struct Settings {
   // Only display values change here. Keep live subscriptions and the item
   // addresses intact, and advance the dashboard revision after a real write.
   template<class Store> bool saveDisplay(Store persist) {
-    if(restarting)return false;
+    if(restarting || profileRecovery)return false;
     JsonDocument doc;
     if(deserializeJson(doc,raw))return false;
     auto opts=doc["options"];
@@ -390,12 +392,13 @@ struct Settings {
   bool load(const std::string &data) {
     Profile next;
     std::string effective=data;
-    if(!macSupported){
+    if(!macSupported || !cameraSupported){
       JsonDocument doc;
       if(deserializeJson(doc,data))return false;
       bool changed=false;
       for(auto m:doc["modules"].as<JsonArray>()){
-        if(m["type"]=="mac" && m["enabled"]==true){m["enabled"]=false;changed=true;}
+        const bool unavailable=(!macSupported && m["type"]=="mac") || (!cameraSupported && m["type"]=="cameras");
+        if(unavailable && m["enabled"]==true){m["enabled"]=false;changed=true;}
       }
       if(changed){effective.clear();serializeJson(doc,effective);}
     }

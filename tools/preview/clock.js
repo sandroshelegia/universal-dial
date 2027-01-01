@@ -219,11 +219,10 @@ function designDefaults(){
     }
     const boxes=draw(480,null);
     for(const [name,items] of groups){
-      if(items.length<2 || name==='pair')continue;
+      if(items.length<2 || name==='pair' || name==='weather')continue;
       const widths=items.map(k=>boxes[k][2]-boxes[k][0]);
       const gaps=items.map((k,i)=>{
         if(i===0)return 0;
-        if(name==='weather')return 14;
         if(!textKey(k))return textKey(items[i-1])?10:16;
         return state[k][2]===middle?8:6;
       });

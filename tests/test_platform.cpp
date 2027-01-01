@@ -272,6 +272,22 @@ void checkArtwork() {
     assert(mask && masters.insert(mask->offset).second);
   }
   assert(masters.size()==15);
+  // Confirm the actual RGB565 output, including strips that bisect the cloud.
+  for(int size:{30,40,51,68}){
+    std::vector<uint16_t> frame(size*size),strips(size*size);
+    ud::Canvas canvas(size,frame.data());
+    canvas.weatherIcon(size/2,size/2,"lightning-rainy",size,0);
+    for(int top=0;top<size;top+=9){
+      ud::Canvas strip(size,strips.data()+top*size,top,std::min(9,size-top));
+      strip.weatherIcon(size/2,size/2,"lightning-rainy",size,0);
+    }
+    assert(strips==frame);
+    for(unsigned color:{0xf9f9f9u,theme::weather,0x30b3ffu}){
+      const uint16_t rgb=((color>>8)&0xf800)|((color>>5)&0x7e0)|((color>>3)&31);
+      const uint16_t wire=(rgb<<8)|(rgb>>8);
+      assert(std::find(frame.begin(),frame.end(),wire)!=frame.end());
+    }
+  }
   assert(std::string_view(sky::lookup("partly-cloudy").icon)=="partlycloudy");
   assert(std::string_view(sky::lookup("unavailable").icon)=="unknown");
   for(auto [width,inches]:{std::pair{240,1.28},{360,1.80},{480,2.10}}){
@@ -280,6 +296,29 @@ void checkArtwork() {
       const auto *mask=ud::Canvas::iconMask(key,size);
       assert(mask && mask->em==size && mask->w==size && mask->h==size);
     };
+    // Verify the actual pixels for both shortcut states and daytime clear sky.
+    const int em=g.iconSize(false);
+    std::vector<uint16_t> raw(em*em);
+    ud::Canvas tile(em,raw.data());
+    auto contains=[&](unsigned c){
+      const uint16_t rgb=((c>>8)&0xf800)|((c>>5)&0x7e0)|((c>>3)&31);
+      return std::find(raw.begin(),raw.end(),uint16_t((rgb<<8)|(rgb>>8)))!=raw.end();
+    };
+    tile.icon(em/2,em/2,"weather",em,theme::weather);
+    assert(contains(0xff9800) && contains(0xf9f9f9));
+    const auto shortcut=raw;
+    tile.fill(0);
+    tile.weatherIcon(em/2,em/2,"partlycloudy",em,0);
+    assert(raw==shortcut);
+    tile.fill(theme::weather);
+    tile.icon(em/2,em/2,"weather-focus",em,0);
+    assert(contains(0) && contains(0xf9f9f9) && contains(0xff9800));
+    tile.fill(0);
+    tile.weatherIcon(em/2,em/2,"sunny",em,0);
+    assert(contains(theme::weather) && sky::lookup("sunny").color==theme::weather);
+    tile.fill(0);
+    tile.weatherIcon(em/2,em/2,"clear-night",em,0);
+    assert(contains(0x81d4fa) && sky::lookup("clear-night").color==0x81d4fa);
     exact("home",g.iconSize(true));
     exact("back",g.cameraBackIcon());
     exact("power",g.iconSize(false));
@@ -506,6 +545,17 @@ int main(int argc,char **argv) {
   ud::Item sampleAC;
   ud::report(sampleAC,"hvac_modes","['off','auto','cool','dry','heat','fan_only','off']");
   assert((sampleAC.modes==std::vector<std::string>{"off","auto","cool","heat","fan_only","dry"}));
+  const auto expectedModes=sampleAC.modes;
+  ud::report(sampleAC,"hvac_modes","[<HVACMode.OFF: 'off'>, <HVACMode.AUTO: 'auto'>, "
+    "<HVACMode.COOL: 'cool'>, <HVACMode.DRY: 'dry'>, <HVACMode.HEAT: 'heat'>, <HVACMode.FAN_ONLY: 'fan_only'>]");
+  assert(sampleAC.modes==expectedModes);
+  ud::report(sampleAC,"hvac_modes","['off', <HVACMode.HEAT_COOL: 'heat_cool'>]");
+  assert((sampleAC.modes==std::vector<std::string>{"off","heat_cool"}));
+  for(auto bad:{"['off', <HVACMode.HEAT: 'cool'>]","[<HVACMode.HEAT: 'heat']","[<HVACMode.HEAT: heat>]",
+                "[<HVACMode.: 'heat'>]","[<HVACMode.OTHER: 'other'>]"}){
+    ud::report(sampleAC,"hvac_modes",bad);
+    assert(sampleAC.modes.empty());
+  }
   ud::Item outside;
   outside.daily={{"Tue","cloudy",6,8}};
   assert(!outside.range(2026002).valid());
@@ -652,6 +702,14 @@ int main(int argc,char **argv) {
     doc["options"]["clockComputer"]="playing";assert(load());
     doc["options"]["clockComputerRange"]=1;assert(!load());
   }
+  for(int n:{19,20,40,60,120,121}){
+    ud::Settings timing;
+    std::string raw=ud::initial;
+    raw.insert(1,"\"options\":{\"controlSeconds\":"+std::to_string(n)+"},");
+    const bool valid=n==20 || n==40 || n==60 || n==120;
+    assert(timing.load(raw)==valid);
+    if(valid)assert(timing.profile.controlSeconds==n);
+  }
   ud::Settings noUSB;
   const std::string legacyUSB=R"({"version":1,"theme":"grey","brightness":80,"idle_seconds":30,"modules":[{"type":"mac","enabled":true,"items":[{"name":"Mac","icon":"mac","entity":"local.mac"}]},{"type":"desk","enabled":true,"items":[{"name":"Desk","icon":"desk","entity":"local.desk"}]}]})";
   {
@@ -674,6 +732,12 @@ int main(int argc,char **argv) {
   assert(!noUSB.profile.modules[0].enabled && noUSB.profile.modules[1].enabled);
   ud::Profile unsupported;
   assert(noUSB.validate(legacyUSB,unsupported)!=nullptr);
+  ud::Settings noCamera;
+  noCamera.cameraSupported=false;
+  const std::string cameraDraft=R"({"version":1,"theme":"grey","brightness":80,"idle_seconds":30,"modules":[{"type":"cameras","enabled":true,"items":[{"name":"Camera","icon":"cameras","entity":"camera.test"}]}]})";
+  assert(noCamera.load(cameraDraft));
+  assert(!noCamera.profile.modules[0].enabled && noCamera.profile.modules[0].items[0].entity=="camera.test");
+  assert(noCamera.validate(cameraDraft,unsupported)!=nullptr);
   {
     ud::Profile profile;
     std::string raw=ud::initial;
@@ -858,6 +922,26 @@ int main(int argc,char **argv) {
   assert(!ud::command(ac,"climate.set_temperature","NaN"));
   assert(!ud::command(ac,"climate.set_temperature","500"));
   assert(ud::command(ac,"climate.set_temperature","22.5"));
+  {
+    auto unit=ac;
+    ud::report(unit,"fan_modes","['Quiet Night', 'High', 'Fan, slow', 'Owner\\'s mode']");
+    assert((unit.fans==std::vector<std::string>{"Quiet Night","High","Fan, slow","Owner's mode"}));
+    assert(ud::command(unit,"climate.set_fan_mode","Quiet Night"));
+    assert(!ud::command(unit,"climate.set_fan_mode","Quiet"));
+    ud::report(unit,"swing_modes","[\"on\", \"off\"]");
+    assert(unit.swings.size()==2 && ud::command(unit,"climate.set_swing_mode","on"));
+    ud::report(unit,"preset_modes","['evening comfort', 'eco']");
+    assert(ud::command(unit,"climate.set_preset_mode","evening comfort"));
+    ud::report(unit,"fan_modes","['Unfinished, 'High']");
+    assert(unit.fans.empty());
+    ud::report(unit,"","heat");ud::report(unit,"temperature","23");
+    ud::invalidateReports(unit);ud::report(unit,"","heat");
+    assert(!std::isfinite(unit.temperature) && !std::isfinite(unit.maximum) && unit.modes.empty());
+    ud::report(unit,"temperature","22.5");ud::report(unit,"","unavailable");
+    assert(!std::isfinite(unit.temperature) && unit.lastMode=="heat");
+    ud::report(unit,"temperature","21");ud::report(unit,"","heat");
+    assert(unit.temperature==21 && unit.state=="heat");
+  }
   ud::Contact front;
   front.down(120,120,100);
   assert(!front.heldStill(749,240) && front.heldStill(750,240));
@@ -884,7 +968,7 @@ int main(int argc,char **argv) {
   assert(!path.crosses(48)); // Same endpoints, actual path follows the rim.
   for(auto &group:boot.profile.modules)for(auto &item:group.items){
     item.state="on";
-    if(group.type=="climate") {item.state="heat";item.temperature=22;item.current=19;}
+    if(group.type=="climate") {item.state="heat";item.temperature=22;item.current=19;item.modes={"off","heat","cool"};}
     if(group.type=="weather") {item.state="sunny";item.temperature=16;item.unit="°C";}
     if(group.type=="media") {item.state="playing";item.track="Sunday morning";item.volume=.53f;}
   }
@@ -1065,7 +1149,8 @@ int main(int argc,char **argv) {
       assert(ui.page()==Page::Ring);
       ui.turn(1);snap("climate");ui.press();snap("control");
       center();ui.tick(200);assert(ui.page()==Page::Target);snap("target");
-      ui.press();ui.turn(1);center();ui.tick(400);snap("mode");ui.press();ui.press();
+      ui.press();ui.turn(1);center();ui.tick(400);assert(ui.page()==Page::Mode);snap("mode");
+      ui.press();ui.press();assert(ui.page()==Page::Ring);
       ui.turn(1);ui.press();snap("weather");ui.press();
       ui.turn(1);ui.press();assert(ui.page()==Page::Media);snap("media");ui.press();
       ui.turn(1);ui.press();snap("scene");center();ui.tick(600);snap("confirm");ui.press();ui.press();

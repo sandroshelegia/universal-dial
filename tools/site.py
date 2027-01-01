@@ -1,11 +1,12 @@
 """Assemble an offline-capable static site. Serve the result over HTTPS or localhost."""
+from dial_boards import BOARDS
 from pathlib import Path
 import base64, hashlib, io, json, os, re, shutil, sys, tarfile, urllib.request, zipfile
 root=Path(__file__).resolve().parents[1]
 site=root/'build/site'
 pkg='https://registry.npmjs.org/esp-web-tools/-/esp-web-tools-10.5.2.tgz'
 digest='i5qsHv1bnrb/9gmKEN7qIaDTMOMy6OctrgFVXStrU2s79erY2Z7IKydveNk0eDhQTarfwyR4eXspOUIF6kYawg=='
-for board in ('waveshare','elecrow','m5stack'):
+for board in BOARDS:
     folder=site/board
     manifest=json.loads((folder/'manifest.json').read_text())
     binary=folder/'firmware.factory.bin'
@@ -46,7 +47,7 @@ with zipfile.ZipFile(site/'notices.zip','w',zipfile.ZIP_DEFLATED) as z:
     for name in ['LICENSE','LICENSES/MIT.txt','LICENSES/GPL-3.0-only.txt','NOTICE.md','boards/components/cst816/LICENSE',*sorted((root/'assets').glob('*.txt'))]:
         p=root/name
         z.writestr(str(p.relative_to(root)),p.read_bytes())
-    for board in ('waveshare','elecrow','m5stack'):
+    for board in BOARDS:
         z.writestr(board+'/components.zip',(site/board/'components.zip').read_bytes())
     z.writestr('esp-web-tools-LICENSE.txt',(web/'LICENSE').read_bytes())
 from release import package

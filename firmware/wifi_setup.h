@@ -180,9 +180,9 @@ struct WifiSetup {
     ++revision;
     return true;
   }
-  bool turn(int dir,bool compact=false){
+  bool turn(int dir){
     if(editing()){
-      grid=compact;
+      grid=false;
       slide=std::clamp(displacement()+dir,-2.f,2.f);turned=now;
       const int next=((letter==Space?26:letter)+dir+27)%27;
       letter=next==26?Space:next;

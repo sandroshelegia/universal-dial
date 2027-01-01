@@ -169,7 +169,11 @@ function renderRows(p){
   const [viewId,step,ringCount,lightCount]=p.key.split('/').map(Number);
   const {button,gap,exponent,icon,house}=state;
   const count=ringCount||state.count, lamps=lightCount||state.lamps;
-  const render=()=>engine.render(side,p.inch,button/100,gap/100,exponent,icon/100,house/100,count,lamps,viewId,step,
+  // Leave untouched controls at the firmware defaults for each panel.
+  const compact=Math.round(side*button/100+1e-9)*p.inch*25.4+1e-9<engine.defaultRatio(5)*side;
+  const ratio=(v,i)=>compact && v===settings[i][2]?engine.defaultRatio(i+3):v/100;
+  p.iconRatio=ratio(icon,3);p.houseRatio=ratio(house,4);
+  const render=()=>engine.render(side,p.inch,button/100,gap/100,exponent,p.iconRatio,p.houseRatio,count,lamps,viewId,step,
     id('theme').selectedIndex,p.press,p.tune,p.grey,id('mark').selectedIndex,parseInt(id('accent').value.slice(1),16),
     p.palette.black??-1,p.palette.grey??-1,p.palette.level??-1);
   let changes=new Int32Array(engine.memory.buffer,engine.changes(),iconBase*6);
@@ -275,8 +279,8 @@ function formulas(p){
   add('Orbit radius',mid+' − '+m[1]/2+' − '+m[2]+' = '+m[3]+' px');
   add(compact?'Center space':'Inner diameter','4 × '+m[3]+' − '+n+' = '+2*m[18]+' px');
   if(compact)add('Separate disk',n+' − 2 = '+m[4]+' px');
-  add('Icon box','round('+m[1]+' × '+(lightPage?42.5:rounded(state.icon,4))+'%) = '+(lightPage?m[16]:m[5])+' px');
-  if(!lightPage)add('House box','round('+m[1]+' × '+rounded(state.house,4)+'%) = '+m[6]+' px');
+  add('Icon box','round('+m[1]+' × '+(lightPage?42.5:rounded(100*p.iconRatio,4))+'%) = '+(lightPage?m[16]:m[5])+' px');
+  if(!lightPage)add('House box','round('+m[1]+' × '+rounded(100*p.houseRatio,4)+'%) = '+m[6]+' px');
   add('Rounding','Round final diameters, icons and type to one pixel. Radius and orbit can use half pixels.');
   heading('Typography');
   if(hasRing() && !(compact && view().dataset.page==='Ring')){

@@ -30,7 +30,7 @@ struct Item {
   static constexpr const char *colors[]={"red","orange","yellow","green","cyan","blue","purple","pink","white"};
   std::vector<std::string> fans, swings;
   std::string fan, swing, lastMode, initialMode;
-  unsigned targetRevision=0;
+  unsigned targetRevision=0,reportEpoch=0;
   unsigned accent=0;
   std::string unit, track;
   std::string summarySensor, summary;
@@ -99,6 +99,7 @@ struct Profile {
   int greyLevel=-1, fieldBlack=-1, fieldGrey=-1;
   bool animations = true;
   int brightness = 80, idle_seconds = 30;
+  int controlSeconds=20;
   std::vector<Module> modules;
   unsigned homeColor=0,settingsColor=0;
   std::string homeIcon="home";

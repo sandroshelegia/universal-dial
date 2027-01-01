@@ -1,6 +1,7 @@
 // Browser-only host for the firmware painter. No ESPHome, network or user profile.
 #define UD_TRACE_TYPE
 #include "../../firmware/ui.h"
+#include "../../firmware/bindings.h"
 #include "../../firmware/canvas.h"
 
 namespace {
@@ -138,7 +139,11 @@ struct Inspector:ud::Canvas {
     measure(used-1,0,metrics[0],[&](auto &mask){mask.curvedTitle(s,radius,size,sweep,0xffffff,offset);});
     Canvas::curvedTitle(s,radius,size,sweep,color,offset);
   }
-  void icon(int x,int y,std::string_view symbol,int size,unsigned color,uint8_t opacity=255){
+  void weatherIcon(int x,int y,std::string_view symbol,int size,unsigned color){
+    icon(x,y,symbol,size,color,255,true);
+  }
+  void icon(int x,int y,std::string_view symbol,int size,unsigned color,uint8_t opacity=255,bool weather=false){
+    const auto glyph=symbol=="weather-focus"?std::string_view("weather"):symbol;
     const bool house=symbol=="home";
     if(size==layout.iconSize(house) && std::hypot(x-layout.side/2,y-layout.side/2)>layout.disk)
       size=layout.iconSizeFor(house?home:regular);
@@ -150,10 +155,11 @@ struct Inspector:ud::Canvas {
       if(edits[i][1]>=0)x=edits[i][1];
       if(edits[i][2]>=0)y=edits[i][2];
       row.size=size;row.x=x;row.y=y;row.maxWidth=-1;row.advance=size;
-      std::snprintf(row.name,sizeof(row.name),"%.*s",int(symbol.size()),symbol.data());
+      std::snprintf(row.name,sizeof(row.name),"%.*s",int(glyph.size()),glyph.data());
     }
-    measure(maxLabels/2+icons-1,y,size,[&](auto &mask){mask.icon(x,y,symbol,size,0xffffff);});
-    Canvas::icon(x,y,symbol,size,color,opacity);
+    measure(maxLabels/2+icons-1,y,size,[&](auto &mask){mask.icon(x,y,glyph,size,0xffffff);});
+    if(weather)Canvas::weatherIcon(x,y,symbol,size,color,opacity);
+    else Canvas::icon(x,y,symbol,size,color,opacity);
   }
 };
 }
@@ -178,7 +184,7 @@ EXPOSE(lines) void *lines(){return labels;}
 EXPOSE(changes) void *changes(){return edits;}
 EXPOSE(defaultRatio) double defaultRatio(int i){
   constexpr double values[]={Geometry::buttonShare,Geometry::clearanceShare,Geometry::compactExponent,
-    Geometry::iconShare,Geometry::houseShare,Geometry::minimumButtonMm};
+    15./23,15./23,Geometry::minimumButtonMm,Geometry::iconShare,Geometry::houseShare};
   return values[i];
 }
 EXPOSE(render) void *render(int side,double inches,double button,double gap,double exponent,

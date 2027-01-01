@@ -10,6 +10,8 @@ namespace ud {
 template<class Subscribe> void bind(Profile &profile, Subscribe subscribe) {
   for (auto &m:profile.modules) if(m.enabled) for (auto &item:m.items) {
     if(m.type=="desk" || m.type=="mac")continue;
+    // Do not offer an editor with sample limits during the initial sync.
+    if(m.type=="climate")item.minimum=item.maximum=item.step=NAN;
     subscribe(item,"");
     if(m.type=="routines" && !item.summarySensor.empty())subscribe(item,"summary");
     if(item.icon=="bell"){
@@ -45,8 +47,102 @@ inline float number(const std::string &s) {
   return end!=s.c_str() && !*end && std::isfinite(v) ? v : NAN;
 }
 
+// Quoted HA option lists are Python-style or JSON. Preserve each wire
+// value verbatim, including spaces and commas. Reject malformed lists
+// instead of accidentally offering a valid-looking fragment.
+inline std::vector<std::string> reportedOptions(std::string_view input, bool hvac=false) {
+  std::vector<std::string> values;
+  if(input.size()>2048)return {};
+  auto trim=[](std::string_view &s){
+    const auto first=s.find_first_not_of(" \t\r\n");
+    if(first==s.npos){s={};return;}
+    s=s.substr(first,s.find_last_not_of(" \t\r\n")-first+1);
+  };
+  trim(input);
+  if(input.empty() || input=="None" || input=="unknown" || input=="unavailable")return {};
+  if(input.front()=='['){
+    if(input.back()!=']')return {};
+    input=input.substr(1,input.size()-2);
+    trim(input);
+  }
+  while(!input.empty()){
+    // HA may render the Python enum repr alongside ordinary string entries.
+    // Accept only a complete HVACMode wrapper around its matching wire value.
+    constexpr std::string_view prefix="<HVACMode.";
+    std::string_view member;
+    if(hvac && input.substr(0,prefix.size())==prefix){
+      input.remove_prefix(prefix.size());
+      const auto colon=input.find(':');
+      if(!colon || colon==input.npos)return {};
+      member=input.substr(0,colon);
+      input.remove_prefix(colon+1);
+      trim(input);
+      if(input.empty() || (input.front()!='\'' && input.front()!='"'))return {};
+    }
+    std::string option;
+    const char quote=input.front();
+    if(quote=='\'' || quote=='"'){
+      input.remove_prefix(1);
+      bool closed=false;
+      while(!input.empty()){
+        char ch=input.front();input.remove_prefix(1);
+        if(ch==quote){closed=true;break;}
+        if(ch=='\\'){
+          if(input.empty())return {};
+          ch=input.front();input.remove_prefix(1);
+          if(ch!='\\' && ch!='"' && ch!='\'' && ch!='/')return {};
+        }
+        option+=ch;
+      }
+      if(!closed)return {};
+      if(!member.empty()){
+        trim(input);
+        if(input.empty() || input.front()!='>' || option.size()!=member.size())return {};
+        for(size_t i=0;i<option.size();++i){
+          const char c=option[i];
+          if(member[i]!=(c>='a' && c<='z'?c-'a'+'A':c))return {};
+        }
+        input.remove_prefix(1);
+      }
+    }else{
+      auto part=input.substr(0,input.find(','));
+      input.remove_prefix(part.size());
+      trim(part);
+      if(part.find_first_of("[]'\"\\")!=part.npos)return {};
+      option=std::string(part);
+    }
+    if(!option.empty() && option.size()<=32 && values.size()<12 &&
+       std::all_of(option.begin(),option.end(),[](unsigned char c){return c>=32 && c!=127;}) &&
+       std::find(values.begin(),values.end(),option)==values.end())values.push_back(option);
+    trim(input);
+    if(input.empty())break;
+    if(input.front()!=',')return {};
+    input.remove_prefix(1);trim(input);
+    if(input.empty())return {};
+  }
+  return values;
+}
+
+// Clear only live reports. Keep configured identities, remembered start
+// mode, observed weather history and explicitly cached forecasts.
+inline void invalidateReports(Item &item){
+  item.state.clear();item.summary.clear();item.token.clear();
+  item.bellPending=item.bellSeen=false;item.ringEpoch=item.releaseEpoch=0;
+  item.temperature=item.current=item.volume=item.flame=NAN;
+  item.minimum=item.maximum=item.step=NAN;
+  item.unit.clear();item.mode.clear();item.fireStatus.clear();item.flameMax=0;
+  item.fan.clear();item.swing.clear();item.preset.clear();item.track.clear();
+  item.modes.clear();item.fans.clear();item.swings.clear();item.presets.clear();
+  item.fixture.clear();item.opponent.clear();item.scoreHome.clear();item.scoreAway.clear();item.scores.clear();
+  item.dimmable=item.whiteTuning=item.colorTuning=false;
+  item.kelvin=item.minKelvin=item.maxKelvin=item.brightness=0;
+  ++item.reportEpoch;
+}
+
 inline void report(Item &item, std::string_view key, const std::string &value) {
   if(key.empty()) {
+    if(value.empty() || value=="unavailable" || (value=="unknown" && item.entity.rfind("climate.",0)==0))
+      invalidateReports(item);
     if(item.icon=="bell"){
       item.bellPending|=item.bellSeen && item.state=="off" && value=="on";
       item.bellSeen=true;
@@ -114,18 +210,11 @@ inline void report(Item &item, std::string_view key, const std::string &value) {
     // Home Assistant versions can use single or double quotes for lists.
     auto &options=key=="fire_options" || key=="hvac_modes"?item.modes:key=="fan_modes"?item.fans:key=="preset_modes"?item.presets:item.swings;
     options.clear();
-    for(size_t start=0;start<value.size();) {
-      auto pos=value.find_first_not_of(" []\t\r\n,'\"",start);
-      if(pos==std::string::npos)break;
-      auto end=value.find_first_of(" []\t\r\n,'\"",pos);
-      std::string token=value.substr(pos,end-pos);
-      const bool valid=key=="fire_options" ? token=="manual"||token=="thermostat"||token=="eco" : key=="hvac_modes" ? token=="heat"||token=="cool"||token=="auto"||
-        token=="heat_cool"||token=="dry"||token=="fan_only"||token=="off" :
-        key=="swing_modes" ? token=="vertical"||token=="off"||token=="horizontal"||token=="both" :
-        token.size()<=24 && token.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")==std::string::npos;
-      if(valid && options.size()<12 && std::find(options.begin(),options.end(),token)==options.end())
-        options.push_back(token);
-      start=end;
+    for(const auto &token:reportedOptions(value,key=="hvac_modes")){
+      if(key=="fire_options" && token!="manual" && token!="thermostat" && token!="eco")continue;
+      if(key=="hvac_modes" && token!="heat" && token!="cool" && token!="auto" &&
+         token!="heat_cool" && token!="dry" && token!="fan_only" && token!="off")continue;
+      options.push_back(token);
     }
     // Use the original operating order, restricted to reported modes.
     // An Off entry is part of the list exactly once when supported.

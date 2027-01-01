@@ -113,6 +113,7 @@ api:
                 }
               }
               root["board"] = "${board_name}";
+              if(ud::settings.profileRecovery)root["profile_recovery"]=true;
               root["title"] = "${board_title}";
               root["side"] = ${side};
               root["press_button"] = ${press_button};
@@ -120,6 +121,7 @@ api:
               root["compact"] = ud::panelGeometry.compact;
               root["wifi"] = true;
               root["local_wifi_setup"] = true;
+              root["control_timeout"] = true;
               root["mac_supported"] = ud::usbMedia!=nullptr;
               if(ud::usbMedia)root["mac_clock_options"] = true;
               root["mac_online"] = ud::screen && ud::screen->mac.online();

@@ -231,7 +231,14 @@ def run(browser):
                 assert p.evaluate('''panels.every(p=>{
                     const time=p.rows.find(r=>r.text==='10:08'),temp=p.rows.find(r=>r.text==='16°');
                     const range=p.rows.find(r=>r.text.startsWith('Low '));
-                    if(!time || !range || !temp)return false;
+                    if(!time || !temp)return false;
+                    if(viewName()==='ClockRangeEdit' && !p.m[13]){
+                        const back=p.rows.find(r=>r.text==='back');
+                        const low=p.rows.find(r=>r.text==='L 11°'),high=p.rows.find(r=>r.text==='H 21°');
+                        return back && low && high && low.y===temp.y && high.y===temp.y &&
+                            back.y+p.m[1]/2<temp.box[1] && temp.box[3]<time.box[1] && time.y===p.side/2;
+                    }
+                    if(!range)return false;
                     const icon=p.rows.find(r=>r.i>=iconBase && r.y===temp.y);
                     const top=p.rows.find(r=>r.i>=iconBase && r.x===p.side/2 && r.y<temp.y);
                     return icon && range.x===p.side/2 && Math.max(temp.box[3],icon.box[3])<range.box[1] &&

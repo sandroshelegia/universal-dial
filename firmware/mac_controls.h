@@ -6,7 +6,8 @@ inline bool UI::turnMac(int dir){
           mac.pick=std::clamp(mac.pick+dir,0,mac.count-1);
           return blocked;
         }
-        else if(profile_.live && mac.adjustable && mac.online()){
+        else if(mac.adjustable && mac.online()){
+          if(!profile_.live)return refused("Test mode");
           const auto gap=now_-lastVolumeAt_;
           volumeRun_=volumeDirection_==dir && gap<220?std::min(3,volumeRun_+1):1;
           volumeDirection_=dir;
@@ -33,7 +34,7 @@ inline void UI::tapMac(int x,int y){
         mac.browsing=true;
         return;
       }
-      if(!profile_.live)return;
+      if(!profile_.live){refused("Test mode");return;}
       if(near(x,y,center_,center_,disk())){
         if(mac.browsing && mac.count && !mac.selectedPlaylist()){
           mac.launchedPlaylist=mac.lists[mac.pick].id;

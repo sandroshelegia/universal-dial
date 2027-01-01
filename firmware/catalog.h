@@ -28,7 +28,7 @@ inline constexpr unsigned lights=0xffc107;
 inline constexpr unsigned climate=0x2196f3;
 inline constexpr unsigned weather=0xff9800;
 inline constexpr unsigned media=0xff405e;
-inline constexpr unsigned mac=0xa73553;
+inline constexpr unsigned mac=0xcf5070;
 inline constexpr unsigned scenes=0xa870ed;
 inline constexpr unsigned cameras=0x00d3a6;
 inline constexpr unsigned gate=0xa870ed;
@@ -40,7 +40,7 @@ namespace dial_ui::sky {
 struct Condition {const char *icon; unsigned color;};
 inline constexpr Condition conditions[]={
   {"sunny",theme::weather},
-  {"clear-night",0xb591ff},
+  {"clear-night",0x81d4fa},
   {"partlycloudy",theme::weather},
   {"cloudy",0xb9c7d6},
   {"fog",0x9ca9b5},

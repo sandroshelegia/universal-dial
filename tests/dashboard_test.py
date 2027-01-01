@@ -113,16 +113,28 @@ def run(browser):
     check_spacing()
     check_shortcut_icons(60,60)
     assert page.locator('.face svg[data-icon="ac"]').count() == 1
+    tile = page.locator('.face .tile svg[data-icon="partlycloudy"]')
+    fills = lambda svg: svg.locator("path").evaluate_all("paths=>paths.map(p=>p.getAttribute('fill'))")
+    assert fills(tile)==["#ff9800", "#f9f9f9"], fills(tile)
     click("Weather")
+    assert fills(tile)==["#f9f9f9","currentColor","currentColor"], fills(tile)
     weather = page.locator('.core .condition svg')
     assert weather.get_attribute("data-icon") == "partlycloudy"
-    for state, icon in [("lightning-rainy","lightning-rainy"), ("unavailable","unknown"), ("partly-cloudy","partlycloudy")]:
+    for state, icon in [("sunny","sunny"), ("clear-night","clear-night"), ("lightning","lightning"), ("lightning-rainy","lightning-rainy"), ("unavailable","unknown"), ("partly-cloudy","partlycloudy")]:
         page.evaluate("""state => {
           const dial = document.querySelector("unified-dial");
           dial.h.states["weather.home"].state = state;
           dial.refreshStatuses();
         }""", state)
         assert weather.get_attribute("data-icon") == icon
+        if state=="sunny":
+            assert fills(weather)==["#ff9800"]
+        elif state=="clear-night":
+            assert fills(weather)==["#81d4fa"]
+        elif state=="lightning-rainy":
+            assert set(fills(weather))=={"#f9f9f9","#ff9800","#30b3ff"}
+        elif state in ("lightning", "partly-cloudy"):
+            assert set(fills(weather))=={"#f9f9f9","#ff9800"}
     click("Home")
     assert field("Home color").input_value()=="#e13e4c"
     assert not card("dirty")
@@ -163,8 +175,11 @@ def run(browser):
     assert field("Entity").last.locator('option[value="light.patio"]').count() == 0
     field("Entity").last.select_option("light.entrance")
     assert field("Dial label").last.input_value() == "Entrance"
+    field("Dial label").last.fill("Patio")
+    assert page.get_by_text("Another item here uses the same dial label.",exact=False).count()==2
     field("Dial label").last.fill("   ")
     assert "ASCII" in status()
+    assert page.get_by_text("Another item here uses the same dial label.",exact=False).count()==0
     field("Dial label").last.fill("Hallway")
     field("Room or group").last.fill("Entrance")
     assert card("draft.modules[0].items.at(-1).room")=="Entrance"
@@ -246,6 +261,16 @@ def run(browser):
     assert card("draft.options.readingIcon===undefined") and card("draft.options.readingDecimals===undefined")
     click("Display")
     assert not page.get_by_text("Settings gear position on the main ring").count()
+    assert not field("Control timeout").count()
+    card("hw.control_timeout=true")
+    card("edit()")
+    field("Control timeout").select_option("60")
+    assert card("draft.options.controlSeconds")==60
+    card("hw.control_timeout=false")
+    card("edit()")
+    assert "default control timeout" in status()
+    field("Control timeout").select_option("20")
+    assert not field("Control timeout").count()
     assert not field("Home color").count() and not field("Room temperature").count()
     assert not shortcut.count() and field("Settings color").count()==1
     click("Move Settings screen up")
@@ -363,6 +388,22 @@ def run(browser):
     ]:
         load_profile(bad)
         assert "Import failed" in status() and card("draft") == draft
+    # Transfer preserves every assignment and lets users decide what to hide.
+    previous_hw=card("hw")
+    card("hw.max_buttons=8")
+    card("hw.mac_supported=false")
+    card("hw.camera_supported=false")
+    overflow=[dict(type="lights",enabled=True,items=[dict(name="Lamp",icon="lamp",entity=f"light.test_{i}")]) for i in range(7)]
+    computer=dict(type="mac",enabled=True,items=[dict(name="Computer",icon="mac",entity="local.mac")])
+    camera=dict(type="cameras",enabled=True,items=[dict(name="Camera",icon="cameras",entity="camera.test")])
+    load_profile(dict(EMPTY,modules=overflow+[computer,camera]))
+    assert "Imported locally" in status() and "Hide a screen" in status(),status()
+    assert card("draft.modules")==overflow+[dict(computer,enabled=False),dict(camera,enabled=False)]
+    assert not button("Save & restart").is_enabled()
+    card("draft.modules[0].enabled=false")
+    card("edit()")
+    assert button("Save & restart").is_enabled()
+    card("hw="+json.dumps(previous_hw))
     load_profile(EMPTY)
     assert "Imported locally" in status()
     assert card("dirty") and card("draft") == EMPTY
@@ -600,7 +641,8 @@ def run(browser):
     if button("Preview lights").count():
         click("Preview lights")
     assert page.get_by_role("img").locator("b").count() == 0
-    assert "Missing entity" in page.locator("section p").first.inner_text()
+    warning = page.locator('section p[data-entity="light.missing"]')
+    assert warning.is_visible() and "Missing entity" in warning.inner_text()
     # An account without editor rights never sends a request.
     page.evaluate("""() => {
       const dial = document.querySelector('unified-dial');

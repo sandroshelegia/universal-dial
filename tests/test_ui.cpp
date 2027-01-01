@@ -26,6 +26,7 @@ struct Trace {
     if(x==side/2 && y==side/2) diskRadius=std::max(diskRadius,int(r));
     else circles.push_back({x,y,r,color});
   }
+  void weatherIcon(int x,int y,const string &key,int w,unsigned c) { icon(x,y,key,w,c); }
   void icon(int x,int y,const string &key,int w,unsigned c) {
     check(x,y); assert(!key.empty() && w>0);
     icons.push_back({x,y,key,c,w});
@@ -107,8 +108,8 @@ void menu(int side) {
   r.center(); assert(r.ui.page()==Page::Settings);
   r.center(); r.ui.turn(1); r.center();
   assert(r.ui.brightness()==85);
-  r.render(); assert(r.frame.has("Back"));
-  r.ui.turn(-1);r.ui.turn(-1);
+  r.render(); assert(r.frame.has("Active"));
+  r.ui.turn(1);r.ui.turn(1);
   r.center(); r.ui.turn(-1); r.render();
   assert(r.frame.has("Grey") && r.frame.field==dial_ui::theme::blackField);
   r.center(); r.icon("back"); assert(r.ui.page()==Page::Ring);
@@ -288,11 +289,11 @@ void roomMarker(int side){
     assert(false);return std::make_pair(0,0);
   };
   const auto pos=fixedRoom();
-  it.step=1;it.current=21.25f;
+  it.step=1;it.current=21.25f;r.ui.returnToClock();r.icon("ac");
   const auto half=fixedRoom();assert(half!=pos);
   it.current=21.5f;assert(fixedRoom()==half);
   it.current=21.24f;assert(fixedRoom()==pos);
-  it.step=.5f;it.current=21.1f;
+  it.step=.5f;it.current=21.1f;r.ui.returnToClock();r.icon("ac");
   for(int direction:{1,-1,-1,1}){r.ui.turn(direction);assert(fixedRoom()==pos);}
   it.current=24;
   r.ui.returnToClock();r.enter("ac");r.center();assert(hasMarker());coincident();
@@ -320,7 +321,7 @@ void clockThermostatLayout(int side){
   assert(r.frame.has("72°F") && r.frame.has("21°") && !r.frame.has("20°") && !r.frame.has("18°"));
   r.icon("ac");r.render();
   assert(!r.frame.has("20°") && !r.frame.has("18°") && r.frame.arcs>0);
-  assert(findText("72°F").y<findText("Low 56° · High 80°").y);
+  assert(r.frame.has("L 56°") && r.frame.has("H 80°") && findText("72°F").y==findText("L 56°").y);
   assert(findText("12:45").y==r.mid);
   r.ui.returnToClock();
   r.profile.roomSensor="sensor.office";
@@ -369,8 +370,9 @@ void clockThermostatLayout(int side){
   for(const auto &t:before.labels)if(t.key=="12:45")assert(t.y-indoor->y==date->y-t.y);
   assert(findText("12:45").size==(side*174+240)/480);
   for(const auto &icon:r.frame.icons)assert(icon.key!="power");
-  r.ui.tap(r.mid,side*54/480);
-  assert(r.sent.empty() && r.ui.page()==Page::Target);
+  r.ui.turn(1);r.ui.tick(2500);r.icon("back");
+  assert(r.sent.empty() && r.ui.page()==Page::Clock);
+  r.icon("ac");assert(r.ui.page()==Page::Target);
   r.ui.turn(1);r.center();
   assert(r.sent.size()==1 && r.ui.page()==Page::Clock);
   auto scheduled=build();
@@ -675,9 +677,9 @@ void lightControls(){
   r.ui.gesture(swipe);r.render();assert(r.frame.has("Level"));
   r.center();r.ui.turn(1);r.center();
   assert(r.sent.back()==Action(lamp.entity,"light.turn_on","55"));
-  r.ui.turn(-1);r.ui.turn(-1);r.center();r.ui.turn(-1);r.center();
+  r.ui.turn(1);r.center();r.ui.turn(-1);r.center();
   assert(r.sent.back()==Action(lamp.entity,"light.turn_on","3100"));
-  r.ui.turn(-1);r.center();r.ui.turn(1);r.center();
+  r.ui.turn(1);r.center();r.ui.turn(1);r.center();
   assert(r.sent.back()==Action(lamp.entity,"light.turn_on","orange"));
   r.icon("back");assert(r.ui.page()==Page::Ring);
   assert(r.sent.size()==3);
@@ -686,6 +688,26 @@ void lightControls(){
   group.enter("lights");group.ui.turn(1);group.center();group.center();
   group.profile.modules[0].items[0].state="off";
   group.center();assert(group.sent.empty());
+}
+
+void singleLightBack(int side) {
+  for(bool dimmable:{false,true})for(bool on:{false,true}){
+    Rig r(side,build(1),side==240);
+    auto &lamp=r.profile.modules[0].items.front();
+    lamp.state=on?"on":"off";lamp.dimmable=dimmable;
+    r.enter("lights");r.ui.tick(750);r.render();
+    const auto arrow=r.frame.icons.at(1);
+    assert(arrow.key=="back" && !r.ui.beginMove(arrow.x,arrow.y));
+    r.ui.tap(arrow.x,arrow.y);
+    r.ui.tick(2000);r.render();
+    assert(r.ui.page()==Page::Ring && r.ui.focus().slot==1 && r.sent.empty());
+    assert(r.frame.icons.at(1).key=="lights");
+    if(on)r.center();else r.icon("lights");
+    r.render();
+    assert(r.frame.icons.at(1).key=="back" && r.sent.empty());
+    r.center();
+    assert(r.sent.size()==1 && r.sent[0]==Action(lamp.entity,"light.toggle",""));
+  }
 }
 
 void singleLightShortcuts(int side) {
@@ -705,6 +727,7 @@ void singleLightShortcuts(int side) {
     if(lamp.dimmable && lamp.state=="on"){
       assert(r.ui.page()==(adjustments==1?Page::LightLevel:Page::LightMenu));
       r.icon("back");
+      if(clock){assert(r.ui.page()==Page::Clock && r.sent.empty());continue;}
     }
     assert(r.ui.page()==Page::Ring && r.ui.focus().slot==1 && r.sent.empty());
     r.render();
@@ -829,7 +852,7 @@ void climatePreview(int side){
   r.ui.turn(1);r.render();assert(r.frame.has("Mode") && r.frame.has("Tap to set"));
   r.ui.turn(1);r.render();assert(r.frame.has("Fan speed"));
   ac.fan.clear();r.ui.contentChanged();r.render();r.center();r.render();
-  assert(r.frame.has("Turn to choose"));
+  assert(r.frame.has("Swipe or turn"));
   r.center();assert(r.sent.empty());
 }
 void offlineClimate(int side){
@@ -881,8 +904,8 @@ void exitChoices(int side){
     r.enter("settings");r.center();r.ui.turn(id==2?-1:1);
     assert(!original());
     r.icon("back");r.render();
-    assert(original() && !saves && r.frame.has("Back") && r.ui.page()==Page::Settings);
-    r.ui.turn(-1);r.center();r.ui.turn(id==2?-1:1);
+    assert(original() && !saves && r.ui.focus().index==0 && r.ui.page()==Page::Settings);
+    r.center();r.ui.turn(id==2?-1:1);
     if(side==480)r.ui.press();else r.center();
     assert(!original() && saves==1);
   }
@@ -898,7 +921,7 @@ void exitChoices(int side){
     const Page editors[]={Page::Target,Page::Mode,Page::Fan,Page::Swing,Page::Preset};
     assert(r.ui.page()==editors[n]);
     r.ui.turn(1);r.icon("back");r.ui.tick(2500);r.render();
-    assert(r.ui.page()==Page::Climate && r.sent.empty() && r.frame.has("Back"));
+    assert(r.ui.page()==Page::Climate && r.sent.empty() && r.ui.focus().index==n);
   }
   for(int choice=0;choice<3;++choice){
     Rig lamps(side,build(2));
@@ -908,7 +931,7 @@ void exitChoices(int side){
     lamps.enter("lights");lamps.ui.turn(1);lamps.center();
     for(int i=0;i<choice;++i)lamps.ui.turn(1);
     lamps.center();lamps.ui.turn(1);lamps.icon("back");lamps.render();
-    assert(lamps.ui.page()==Page::LightMenu && lamps.frame.has("Back") && lamps.sent.empty());
+    assert(lamps.ui.page()==Page::LightMenu && lamps.ui.focus().index==choice && lamps.sent.empty());
   }
   // The paint and touch geometry must both stay on the light ring, even
   // where its buttons are smaller than the main shortcuts.
@@ -927,17 +950,17 @@ void exitChoices(int side){
     };
     r.center();r.ui.turn(1);checkRing();
     assert(r.frame.has("55%") && r.sent.empty());
-    r.icon("back");r.render();assert(r.ui.page()==Page::Lights && r.frame.has("Back"));
+    r.icon("back");r.render();assert(r.ui.page()==Page::Lights && r.frame.has("Light 0"));
     assert(r.sent.empty() && it.brightness==50);
     it.colorTuning=it.whiteTuning=true;it.minKelvin=2000;it.maxKelvin=6500;it.kelvin=3400;
     for(int choice=0;choice<3;++choice){
-      r.ui.turn(1);r.center();checkRing();
+      r.center();checkRing();
       for(int k=0;k<choice;k++)r.ui.turn(1);
       r.center();checkRing();
       assert(r.ui.page()==(choice==0?Page::LightLevel:choice==1?Page::LightWhite:Page::LightColor));
       auto all=lamps[n];r.ui.tap(all.x,all.y);r.render();
       assert(r.ui.page()==Page::Lights && r.sent.empty() && r.frame.has("All Off"));
-      r.ui.turn(1);
+      r.ui.turn(1);r.ui.turn(1);
     }
   }
 
@@ -945,7 +968,8 @@ void exitChoices(int side){
   climate.profile.modules[1].accent=0x45ab89;
   climate.enter("ac");climate.ui.turn(1);climate.center();
   climate.ui.turn(1);climate.icon("back");climate.render();
-  assert(climate.frame.has("Back") && climate.ui.page()==Page::Climate);
+  assert(climate.frame.has("Mode") && climate.ui.page()==Page::Climate);
+  climate.ui.turn(1);climate.ui.turn(1);climate.render();
   assert(std::any_of(climate.frame.labels.begin(),climate.frame.labels.end(),[](const auto &label){
     return label.key=="Back" && label.color==dial_ui::theme::settings;
   }));
@@ -953,13 +977,13 @@ void exitChoices(int side){
     return button.color==0x45ab89;
   }));
   assert(climate.sent.empty());
-  climate.center();assert(climate.ui.page()==Page::Ring && climate.sent.empty());
+  climate.icon("back");assert(climate.ui.page()==Page::Ring && climate.sent.empty());
   climate.icon("settings");climate.ui.turn(1);climate.ui.turn(1);climate.center();
   climate.ui.turn(-1);climate.icon("back");climate.render();
-  assert(climate.frame.has("Back") && climate.profile.theme=="color");
+  assert(climate.frame.has("Theme") && climate.profile.theme=="color");
   Rig scenes(side);
   scenes.enter("scenes");scenes.center();scenes.ui.turn(1);scenes.icon("back");scenes.render();
-  assert(scenes.sent.empty() && scenes.frame.has("Back"));
+  assert(scenes.sent.empty() && scenes.frame.has("Read"));
   Rig group(side,build(2));
   auto &it=group.profile.modules[0].items[0];
   it.dimmable=true;it.brightness=50;
@@ -967,9 +991,9 @@ void exitChoices(int side){
   assert(group.ui.page()==Page::LightLevel);
   group.render();assert(group.frame.has("50%"));
   group.icon("back");group.render();
-  assert(group.ui.page()==Page::Lights && group.frame.has("Back") && group.sent.empty());
-  group.ui.turn(1);group.center();group.ui.turn(1);group.center();group.render();
-  assert(group.ui.page()==Page::Lights && group.frame.has("Back"));
+  assert(group.ui.page()==Page::Lights && group.frame.has("Light 0") && group.sent.empty());
+  group.center();group.ui.turn(1);group.center();group.render();
+  assert(group.ui.page()==Page::Lights && group.frame.has("Light 0"));
   assert(group.sent.size()==1 && group.sent.front()==Action(it.entity,"light.turn_on","55"));
   Rig single(side,build(1));
   single.profile.modules[0].items[0]=it;
@@ -978,7 +1002,7 @@ void exitChoices(int side){
   assert(single.ui.page()==Page::LightLevel && single.sent.empty());
   single.icon("back");assert(single.ui.page()==Page::Ring && single.sent.empty());
   it.colorTuning=true;
-  group.ui.turn(1);group.center();
+  group.center();
   assert(group.ui.page()==Page::LightMenu);
 }
 void singleMode(int side){
@@ -998,10 +1022,10 @@ void climate(int side) {
   assert(r.sent.empty());
   ac.current=19; r.render(); assert(r.frame.arcs==3);
   r.center(); assert(r.sent.back()==Action(ac.entity,"climate.set_temperature","21.50"));
-  r.ui.turn(-1); r.ui.turn(-1); r.center(); r.ui.turn(1); r.center();
+  r.ui.turn(1); r.center(); r.ui.turn(1); r.center();
   assert(r.sent.back()==Action(ac.entity,"climate.set_hvac_mode","cool"));
   r.sent.clear();
-  r.ui.turn(-1); r.ui.turn(-1);
+  r.render();assert(r.frame.has("Mode"));
   r.center(); assert(r.ui.page()==Page::Mode);
   std::reverse(ac.modes.begin(),ac.modes.end());
   r.render(); assert(r.frame.has("Changed")); r.center(); assert(r.sent.empty());
@@ -1051,7 +1075,7 @@ void mediaAndScenes(int side) {
 
 void returnFocus(int side,bool compact) {
   // A confirmed start opens the temperature editor. Closing it on
-  // a press dial selects Back on the parent, even after an HA update.
+  // a press dial restores the parent control, even after an HA update.
   Rig r(side,build(),compact);
   auto &ac=r.profile.modules[1].items.front();
   ac.state="off";
@@ -1061,15 +1085,15 @@ void returnFocus(int side,bool compact) {
   assert(r.sent.front()==Action(ac.entity,"climate.set_hvac_mode","heat"));
   ac.state="heat";r.ui.contentChanged();r.ui.tick(1500);
   assert(r.ui.page()==Page::Target);
-  r.center();r.render();assert(r.frame.has("Back"));
-  r.ui.contentChanged();r.render();assert(r.frame.has("Back"));
-  r.ui.press();assert(r.ui.page()==Page::Ring && r.sent.size()==1);
+  r.center();r.render();assert(r.frame.has("Set temp"));
+  r.ui.contentChanged();r.render();assert(r.frame.has("Set temp"));
+  if(compact)r.ui.press();else r.icon("back");assert(r.ui.page()==Page::Ring && r.sent.size()==1);
   r.icon("settings");r.center();r.ui.turn(1);r.center();r.render();
-  assert(r.frame.has("Back") && r.ui.brightness()==85);
-  r.ui.press();assert(r.ui.page()==Page::Ring);
+  assert(r.frame.has("Active") && r.ui.brightness()==85);
+  if(compact)r.ui.press();else r.icon("back");assert(r.ui.page()==Page::Ring);
   r.icon("scenes");r.center();r.ui.turn(1);r.center();r.render();
-  assert(r.frame.has("Back") && r.sent.size()==2);
-  r.ui.press();assert(r.ui.page()==Page::Ring && r.sent.size()==2);
+  assert(r.frame.has("Read") && r.sent.size()==2);
+  if(compact)r.ui.press();else r.icon("back");assert(r.ui.page()==Page::Ring && r.sent.size()==2);
 }
 
 void compactMenu() {
@@ -1094,7 +1118,7 @@ void compactMenu() {
   touch.turn(1);touch.turn(1);touch.turn(1);touch.tap(180,180);touch.tap(180,180);
   assert(touch.page()==Page::Target);
   touch.tap(180,298);assert(touch.page()==Page::Climate);
-  touch.turn(1);touch.turn(1);touch.tap(180,180);assert(touch.page()==Page::Ring);
+  touch.turn(1);touch.turn(1);touch.turn(1);touch.tap(180,180);assert(touch.page()==Page::Ring);
   assert(layout.valid());
   // Same physical panel, twice the pixels. Allow for integer rounding.
   const auto hi=Geometry::forPanel(480,1.28);
@@ -1132,7 +1156,7 @@ void compactMenu() {
   r.ui.press();r.icon("settings");r.render();
   assert(r.frame.icons.empty() && r.frame.has("Active"));
   r.center();r.ui.turn(1);r.ui.press();r.render();
-  assert(r.frame.has("Back") && r.profile.brightness==80 && r.ui.page()==Page::Settings);
+  assert(r.frame.has("Active") && r.profile.brightness==80 && r.ui.page()==Page::Settings);
   for(int i=0;i<4;++i)r.ui.turn(1);
   r.render();assert(r.frame.has("Back"));r.center();r.render();
   assert(r.frame.has("Settings"));
@@ -1338,15 +1362,15 @@ void swipeTests(int side,double inches,bool button) {
   step(-d); assert(profile.brightness==80);
   step(0,-d); assert(profile.brightness==85);
   step(0);
-  assert(frame.has("Back"));checkDots(5,4);
-  step(d);step(d);step(d);
+  assert(frame.has("Active"));checkDots(5,0);
+  step(-d);
   assert(frame.has("Delay"));
   step(-d); step(0); assert(ui.page()==Page::Adjust && frame.has("Color"));
   checkDots(3,2);
   step(d); assert(frame.has("Grey")); checkDots(3,1);
   step(d); step(d); assert(frame.has("Black")); checkDots(3,0);
   step(-d); step(-d); assert(frame.has("Color"));
-  step(0); if(!button && g.compact){step(-d);step(-d);}
+  step(0); assert(frame.has("Theme"));step(-d);step(-d);
   assert(frame.has("Back"));
   step(0);
   assert(ui.page()==Page::Ring);
@@ -1384,17 +1408,17 @@ void swipeTests(int side,double inches,bool button) {
   step(0,-d); assert(frame.has("21.5°"));
   step(0,d); assert(frame.has("21°"));
   step(0); assert(sent.empty() && ui.page()==Page::Climate);
-  assert(frame.has("Back"));
-  checkDots(4,3);step(d);step(d);step(d);
+  assert(frame.has("Set temp"));
+  checkDots(4,0);
   step(0); step(d); step(0,-d);
   assert(frame.has("22°") && sent.empty());
   step(0); assert(ui.page()==Page::Climate && sent.size()==1);
   assert(sent[0]==Action("climate.bed","climate.set_temperature","22.00"));
   sent.clear();
-  step(d);step(d); step(0); assert(ui.page()==Page::Mode);
+  step(-d); step(0); assert(ui.page()==Page::Mode);
   step(-d); assert(frame.has("Cool") && sent.empty());
   step(d); step(0); assert(ui.page()==Page::Climate && sent.empty());
-  assert(frame.has("Back"));
+  assert(frame.has("Mode"));
   if(g.compact){for(int i=0;i<3;++i)step(-d);step(0);}
   else icon("back");
   icon("weather"); step(-d); assert(ui.page()==Page::Weather);
@@ -1403,7 +1427,7 @@ void swipeTests(int side,double inches,bool button) {
   assert(ui.page()==Page::Confirm && frame.has("Run") && sent.empty());
   checkDots(2,1);
   step(d); step(0); assert(ui.page()==Page::Scenes && sent.empty());
-  assert(frame.has("Back"));
+  assert(frame.has("Read"));
   if(g.compact){step(-d); step(0);}else icon("back");
   icon("media");
   step(-d); assert(sent.empty());
@@ -1525,7 +1549,7 @@ void liveControls(int side) {
   assert(visible.frame.has("Delay"));
   visible.center();visible.ui.turn(1);visible.center();
   assert(visible.profile.idle_seconds==35 && visible.profile.brightness==80);
-  visible.ui.turn(-1);visible.center();
+  visible.ui.turn(1);visible.center();
   assert(!visible.ui.animations());
   custom.settingsMask=127;
   custom.settingsOrder={6,2,1,5,4,0,3};
@@ -1537,7 +1561,7 @@ void liveControls(int side) {
     if(motor)ordered.ui.turn(1);
     ordered.center();ordered.ui.turn(-1);ordered.center();
     assert(ordered.profile.theme!="color");
-    for(int n=0;n<5;++n)ordered.ui.turn(-1);
+    ordered.ui.turn(1);
     ordered.render();
     assert(ordered.frame.has("Delay"));
     ordered.ui.turn(1);ordered.center();
@@ -1558,14 +1582,15 @@ void liveControls(int side) {
   display.ui.saveDisplay=[&](){++saves;return false;};
   display.enter("settings");display.center();display.ui.turn(1);
   assert(display.ui.brightness()==85 && !saves);
-  display.center();assert(display.ui.brightness()==80 && saves==1);
+  display.center();display.render();assert(display.ui.brightness()==85 && saves==1 && display.frame.has("Not saved"));
+  display.icon("back");assert(display.ui.brightness()==80 && saves==1);
   Rig timed(side);
   timed.enter("ac");timed.center();timed.ui.turn(1);
   timed.ui.tick(1999);assert(timed.sent.empty());
   timed.ui.tick(2000,true);assert(timed.sent.empty());
-  timed.ui.tick(2001);assert(timed.ui.page()==Page::Target && timed.sent.size()==1);
-  timed.ui.tick(19999);assert(timed.ui.page()==Page::Target && timed.sent.size()==1);
-  timed.ui.tick(20000);assert(timed.ui.page()==Page::Clock && timed.sent.size()==1);
+  timed.ui.tick(2001);assert(timed.ui.page()==Page::Target && timed.sent.empty());
+  timed.ui.tick(19999);assert(timed.ui.page()==Page::Target && timed.sent.empty());
+  timed.ui.tick(20000);assert(timed.ui.page()==Page::Clock && timed.sent.empty());
   timed.sent.clear();
   timed.enter("ac");timed.center();timed.ui.turn(1);
   timed.icon("back");timed.ui.tick(22500);assert(timed.sent.empty());
@@ -1592,7 +1617,7 @@ void liveControls(int side) {
   }
   Rig r(side);
   auto &unit=r.profile.modules[1].items.front();
-  unit.state="off";unit.lastMode="heat";unit.temperature=19;
+  unit.state="off";unit.initialMode="heat";unit.temperature=19;
   r.ui.turn(1);r.render();
   int clockSize=0;
   for(const auto &label:r.frame.labels)if(label.key=="12:45")clockSize=label.size;
@@ -1614,6 +1639,8 @@ void liveControls(int side) {
   Rig unsure(side);
   auto &acChoice=unsure.profile.modules[1].items.front();
   acChoice.state="off";acChoice.lastMode.clear();acChoice.initialMode.clear();
+  acChoice.temperature=NAN;
+  acChoice.modes={"off","cool","heat","fan_only","dry"};
   unsure.ui.turn(1);unsure.ui.turn(1);unsure.ui.turn(1);
   unsure.ui.tick(750);unsure.render();assert(!unsure.frame.has("Tap to turn on"));
   unsure.center();assert(unsure.ui.page()==Page::Mode && unsure.sent.empty());
@@ -1641,7 +1668,7 @@ void liveControls(int side) {
   unit.fans={"low","high"};unit.fan="low";unit.swings={"off","vertical"};unit.swing="off";
   r.ui.turn(1);r.ui.turn(1);r.center();assert(r.ui.page()==Page::Fan);
   r.ui.turn(1);r.center();assert(r.sent.back()==Action(unit.entity,"climate.set_fan_mode","high"));
-  r.ui.turn(-1);r.render();assert(r.frame.has("Tap to turn off"));r.ui.turn(-1);
+  r.ui.turn(1);r.ui.turn(1);r.render();assert(r.frame.has("Tap to turn off"));r.ui.turn(-1);
   r.center();assert(r.sent.back()==Action(unit.entity,"climate.set_swing_mode","vertical"));
   unit.swings.clear();r.ui.contentChanged();r.render();
   assert(r.sent.size()==3);
@@ -1713,6 +1740,22 @@ void modules(int side){
   assert(score.ui.page()==Page::Climate);
   score.ui.returnToClock();score.enter("scores");score.render();
   assert(score.frame.has("Match") && score.frame.has("Live"));
+  {
+    auto group=build(2);
+    group.modules[0].items[0].brightness=40;
+    group.modules[0].items[0].dimmable=true;
+    group.modules={group.modules.front(),p.modules[0]};
+    Rig light(side,group,compact);
+    light.enter("lights");
+    if(compact)light.icon("brightness");
+    else {light.ui.turn(1);light.center();}
+    assert(light.ui.page()==Page::LightLevel);
+    light.ui.turn(1);
+    light.profile.modules[1].items[3].bellPending=true;
+    light.ui.tick(100);assert(light.ui.page()==Page::Gate);
+    light.ui.tick(60100);light.render();
+    assert(light.ui.page()==Page::Lights && light.ui.focus().index==0 && light.sent.empty());
+  }
   Rig interrupted(side,p,compact);
   interrupted.ui.turn(1);interrupted.render();
   const auto shortcut=interrupted.frame.icons.at(1);
@@ -1904,7 +1947,7 @@ void hapticEvents(){
   r.ui.turn(1);assert(r.ui.takeHaptic()==Event::Limit);
   r.profile.hapticClicks=false;
   r.center();assert(r.ui.takeHaptic()==Event::Poll);
-  r.ui.turn(-1);assert(r.ui.takeHaptic()==Event::Poll);
+  for(int j=0;j<3;++j){r.ui.turn(1);assert(r.ui.takeHaptic()==Event::Poll);}
   r.ui.turn(1);assert(r.ui.takeHaptic()==Event::Poll); // Land on Back.
   for(int j=0;j<4;++j){r.ui.turn(1);assert(r.ui.takeHaptic()==Event::Limit);}
   r.ui.returnToClock();r.enter("lights");
@@ -1987,8 +2030,48 @@ void hapticEvents(){
 
 void localWifiRecovery(){
   using Stage=WifiSetup::Stage;
-  for(int n:{240,360,480}){
-    Rig r(n,Profile{},n==240);
+  for(auto [n,inches]:{std::pair{240,1.28},{360,1.46},{360,1.7499},{360,1.75},{480,1.74},{480,2.1}}){
+    const auto g=dial_ui::Geometry::forPanel(n,inches);
+    assert(g.supportsKeyboard()==(inches>=1.75));
+    Profile p;
+    UI ui(p,g,n!=360,{50,50});
+    auto &w=ui.wifi;
+    w.scan=[](){return true;};
+    bool joined=false;
+    w.join=[&](const string &name,const string &pass){joined=name=="a" && pass=="b cccccc";return joined;};
+    const int m=n/2;
+    auto tap=[&](){ui.tap(m,m);};
+    ui.turn(1);ui.turn(1);tap();
+    for(int j=0;j<__builtin_popcount(unsigned(ui.settingMask()));++j)ui.turn(1);
+    tap();assert(ui.page()==Page::Wifi);
+    w.update("ready","",{});tap();assert(w.stage==Stage::Name);
+    Trace frame(n);
+    auto ring=[&](int b){
+      const double a=b*3.14159265359/4;
+      ui.tap(m+std::lround(g.orbit*std::sin(a)),m-std::lround(g.orbit*std::cos(a)));
+    };
+    ui.render(frame);assert(frame.has("Tap to add"));
+    ring(WifiSetup::Keyboard);ui.render(frame);
+    if(inches>=1.75){
+      assert(w.grid && frame.has("Type here") && !frame.has("Tap to add"));
+      continue;
+    }
+    assert(!w.grid && w.name==" " && frame.has("Add space"));
+    ring(WifiSetup::Del);ui.turn(1);
+    if(n==360)tap();else ui.press();
+    ring(WifiSetup::Join);assert(w.stage==Stage::Password && w.name=="a");
+    ui.turn(1);tap();ring(WifiSetup::Keyboard);assert(!w.grid);
+    if(n==360){
+      Contact swipe;swipe.down(m+50,m,100);swipe.move(m-50,m,m);swipe.up(220);ui.gesture(swipe);
+    }else ui.turn(1);
+    ui.turn(1);ui.turn(1);
+    for(int j=0;j<6;++j)tap();
+    ring(WifiSetup::Eye);ui.render(frame);assert(w.visiblePart()=="b cccccc");
+    ring(WifiSetup::Join);assert(joined && w.stage==Stage::Waiting && !w.length() && !w.visible());
+    ring(WifiSetup::Back);assert(ui.page()==Page::Settings);
+  }
+  for(int n:{360,480}){
+    Rig r(n,Profile{},false);
     auto &w=r.ui.wifi;
     int scans=0,joins=0,retries=0;
     r.ui.connected=false;
@@ -1997,7 +2080,7 @@ void localWifiRecovery(){
     w.join=[&](const string &ssid,const string &password){
       assert(ssid=="Example" && password=="aB3!cccc");++joins;return true;
     };
-    auto layout=dial_ui::Geometry::forPanel(n,n==240?1.28:n==360?1.8:2.1);
+    auto layout=dial_ui::Geometry::forPanel(n,n==360?1.8:2.1);
     auto key=[&](int a){
       const double theta=a*3.14159265359/180;
       r.ui.tap(r.mid+std::lround(layout.orbit*std::sin(theta)),r.mid-std::lround(layout.orbit*std::cos(theta)));
@@ -2022,15 +2105,15 @@ void localWifiRecovery(){
     r.render();
     assert(r.frame.circles.front().color!=r.frame.field);
     using Keys=WifiSetup;
-    const auto action=Keys::cap(Keys::Shift,n,n==240);
+    const auto action=Keys::cap(Keys::Shift,n,false);
     auto ring=[&](int i){key(i*360/Keys::ButtonCount);};
     auto keyboard=[&](){
-      if(n!=240)ring(Keys::Keyboard);
+      ring(Keys::Keyboard);
       r.render();
       assert(r.frame.has("Space") && r.frame.has("ABC"));
       if(w.stage==Stage::Password)assert(r.frame.circles[1].r==action.w*.5f);
     };
-    if(n!=240){
+    {
       assert(Keys::ButtonCount==8 && !r.frame.has("Space"));
       assert(r.frame.has("Tap to add") && r.frame.has("a"));
       r.ui.turn(1);ring(Keys::Upper);assert(w.letter==1 && w.group==1);
@@ -2040,26 +2123,25 @@ void localWifiRecovery(){
       ring(Keys::Eye);assert(w.visible());ring(Keys::Eye);assert(!w.visible());
     }
     for(int i:{Keys::Shift,Keys::Delete,Keys::Numbers,Keys::Done}){
-      const auto box=Keys::cap(i,n,n==240);
+      const auto box=Keys::cap(i,n,false);
       assert(box.w==action.w && box.h==action.h);
       assert(std::hypot(box.x-r.mid,box.y-r.mid)+box.w*.5f<=r.mid);
     }
     auto tapKey=[&](int index){
-      auto pos=Keys::cap(index,n,n==240);
+      auto pos=Keys::cap(index,n,false);
       r.ui.tap(pos.x,pos.y);
     };
     for(int step=0;step<27;++step){
       r.ui.turn(1);r.render();
-      assert(w.grid==(n==240));
+      assert(!w.grid);
       assert(w.length()==0 && !joins);
     }
     assert(w.letter==0);
     r.ui.turn(-1);assert(w.letter==Keys::Space);
     r.ui.turn(-1);assert(w.letter==25);
     r.ui.turn(1);r.render();
-    assert(w.letter==Keys::Space && r.frame.has(n==240?"Space":"Add space"));
+    assert(w.letter==Keys::Space && r.frame.has("Add space"));
     if(n==480)r.ui.press();
-    else if(n==240)tapKey(Keys::Space);
     else r.center();
     assert(w.confirmed==Keys::Space);
     keyboard();
@@ -2071,14 +2153,14 @@ void localWifiRecovery(){
     tapKey(Keys::Delete);
     assert(w.length()==0 && !joins);
     for(int i=0;i<=Keys::Done;++i){
-      auto q=Keys::cap(i,n,n==240);
-      assert(Keys::hit(q.x,q.y,n,n==240)==i);
+      auto q=Keys::cap(i,n,false);
+      assert(Keys::hit(q.x,q.y,n,false)==i);
       assert(std::hypot(q.x-r.mid,q.y-r.mid-layout.orbit)>layout.radius+q.h/2);
     }
-    const auto space=Keys::cap(Keys::Space,n,n==240);
+    const auto space=Keys::cap(Keys::Space,n,false);
     for(int sign:{-1,1})
-      assert(Keys::hit(space.x+sign*(space.w/2-1),space.y,n,n==240)==Keys::Space);
-    auto q=Keys::cap(6,n,n==240),a=Keys::cap(0,n,n==240);
+      assert(Keys::hit(space.x+sign*(space.w/2-1),space.y,n,false)==Keys::Space);
+    auto q=Keys::cap(6,n,false),a=Keys::cap(0,n,false);
     Contact finger;finger.down(q.x,q.y,10);r.ui.keyPreview(q.x,q.y);
     finger.move(a.x,a.y,r.mid);r.ui.keyPreview(a.x,a.y);
     assert(w.hover==0 && w.length()==0);
@@ -2122,11 +2204,11 @@ void localWifiRecovery(){
     tapKey(Keys::Done);assert(joins==1 && w.stage==Stage::Waiting && w.length()==0);
     w.update("checking","",{});r.ui.tick(30000);r.render();assert(r.frame.has("Connecting"));
     w.update("connected","Example",{});r.render();assert(r.frame.has("Connected"));
-    r.center();r.render();assert(r.ui.page()==Page::Settings && r.frame.has("Back"));
-    r.center();r.ui.returnToClock();enterWifi();
+    r.center();r.render();assert(r.ui.page()==Page::Settings && r.frame.has("Wi-Fi"));
+    r.ui.returnToClock();enterWifi();
     w.update("scan_failed","",{});r.center();assert(w.stage==Stage::Name);
     for(int j=0;j<10;++j)r.ui.turn(1);
-    if(n==240)tapKey(10);else r.center();
+    r.center();
     keyboard();tapKey(Keys::Done);assert(w.stage==Stage::Password && w.name=="k");
     keyboard();tapKey(4);review(Keys::ShowX);assert(w.visible());key(180);assert(!w.visible() && w.stage==Stage::List && w.length()==0 && w.name.empty());
     r.ui.turn(1);r.center();assert(scans==3);
@@ -2141,7 +2223,63 @@ void localWifiRecovery(){
   }
 }
 
+void auditRegressions(){
+  for(int n:{240,360}){
+    Rig r(n,build(n==240?2:14),n==240);
+    auto &lamp=r.profile.modules.front().items[0];
+    lamp.brightness=40;lamp.dimmable=true;
+    r.enter("lights");r.render();
+    assert(r.frame.has("Tap to turn off"));
+    r.icon("brightness");assert(r.ui.page()==Page::LightLevel);
+    r.ui.turn(1);r.render();assert(r.frame.has("45%"));
+    r.ui.tap(n/2+n/8,n*4/5);  // beside Back
+    assert(r.ui.page()==Page::LightLevel && r.sent.empty());
+    if(n==360)r.ui.tap(180,299);else r.icon("back");
+    r.render();assert(r.ui.page()==Page::Lights && r.frame.has("Light 0") && r.sent.empty());
+    r.icon("brightness");r.ui.turn(1);r.center();
+    assert(r.sent.size()==1 && r.sent[0]==Action(lamp.entity,"light.turn_on","45"));
+    r.center();assert(r.sent.size()==2 && r.sent[1]==Action(lamp.entity,"light.toggle",""));
+  }
+  for(int n:{360,480}){
+    for(auto [step,label,value]:{std::tuple{.1f,"21.1°","21.10"},{.25f,"21.25°","21.25"},{.5f,"21.5°","21.50"}}){
+      Rig r(n);auto &it=r.profile.modules[1].items.front();it.step=step;
+      r.enter("ac");r.center();r.ui.turn(1);r.ui.tick(2500);r.render();
+      assert(r.sent.empty() && r.frame.has(label));
+      auto send=r.ui.send;
+      r.ui.send=[](const auto &,const auto &,const auto &){return false;};
+      r.center();r.render();assert(r.ui.page()==Page::Target && r.frame.has("Not sent"));
+      r.ui.tick(4300);r.render();assert(!r.frame.has("Not sent") && r.sent.empty());
+      r.ui.send=send;r.center();
+      assert(r.sent.size()==1 && r.sent[0]==Action(it.entity,"climate.set_temperature",value));
+      r.center();r.ui.turn(1);++it.reportEpoch;r.center();assert(r.sent.size()==1);
+    }
+    {
+      Rig r(n);auto &it=r.profile.modules[1].items.front();
+      it.minimum=12;it.maximum=21.8f;it.step=.5f;
+      r.enter("ac");r.center();r.ui.turn(1);r.ui.turn(1);r.center();
+      assert(r.sent.size()==1 && r.sent[0]==Action(it.entity,"climate.set_temperature","21.50"));
+    }
+    Rig slow(n);
+    slow.profile.controlSeconds=60;
+    slow.enter("ac");slow.center();slow.ui.turn(1);
+    slow.ui.tick(59999);assert(slow.ui.page()==Page::Target);
+    slow.ui.tick(60000);assert(slow.ui.page()==Page::Clock && slow.sent.empty());
+    Rig display(n);
+    display.enter("settings");display.center();display.ui.turn(1);display.icon("weather");
+    assert(display.profile.brightness==80 && display.ui.page()==Page::Weather);
+    display.ui.returnToClock();display.enter("settings");display.center();display.ui.turn(1);display.ui.tick(20000);
+    assert(display.ui.page()==Page::Clock && display.profile.brightness==80);
+    for(int slot:{0,3,4}){
+      Rig r(n);const auto &it=r.profile.modules[slot].items.front();
+      r.profile.clockShortcut=it.entity;r.icon(it.icon);
+      if(slot==4)r.center();else r.icon("back");
+      assert(r.ui.page()==Page::Clock && r.sent.empty());
+    }
+  }
+}
+
 int main() {
+  auditRegressions();
   localWifiRecovery();std::puts("PASS offline network selection, manual entry, password editing, retries and cleanup");
   hapticEvents();std::puts("PASS haptic clicks, repeated limits, desk reminders, gate calls and double pulse timing");
   for(int side:{240,360,480})modules(side);
@@ -2159,6 +2297,7 @@ int main() {
   std::puts("PASS separate shortcut and control pages, press to return and eight-button clearance");
   for (int side : {240,360,480}) {
     weatherArtwork(side);
+    singleLightBack(side);
     if(side>=360){
       singleLightShortcuts(side);
       reorder(side);

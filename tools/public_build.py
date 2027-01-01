@@ -1,9 +1,10 @@
 """Generate a credential-free USB image in an isolated work tree."""
+from dial_boards import BOARDS
 from build_notices import collect
 import argparse, pathlib, shutil, subprocess, tempfile, json, hashlib
 root = pathlib.Path(__file__).resolve().parents[1]
 args = argparse.ArgumentParser()
-args.add_argument('board', choices=['elecrow','waveshare','m5stack'])
+args.add_argument('board', choices=BOARDS)
 args.add_argument('--check', action='store_true')
 board = (opt := args.parse_args()).board
 def replace(text, old, new):

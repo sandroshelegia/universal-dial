@@ -3,12 +3,23 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  targets:
+    runs-on: ubuntu-latest
+    outputs:
+      boards: ${{ steps.list.outputs.boards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          boards=$(python3 tools/dial_boards.py --json)
+          echo "boards=$boards" >> "$GITHUB_OUTPUT"
   build:
+    needs: targets
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        board: [elecrow, waveshare, m5stack]
+        board: ${{ fromJSON(needs.targets.outputs.boards) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,12 +30,18 @@ jobs:
       - run: python tools/setup.py --test
       - run: esphome compile ${{ matrix.board }}.yaml
       - run: bash tools/test.sh
-      - if: matrix.board == 'm5stack'
+      # User trials compile against the ArduinoJson headers installed above.
+      - name: Test dashboard, device workflows and previews
+        if: strategy.job-index == 0
         run: |
-          python -m pip install playwright
+          python -m pip install playwright ziglang==0.14.1 PyYAML
+          export ZIG="$(python -c 'import pathlib, ziglang;print(pathlib.Path(ziglang.__file__).parent/"zig")')"
+          python tools/preview/build.py
           python -m playwright install --with-deps chromium
           python tests/dashboard_test.py
           python tests/user_trials.py
+          python tests/preview_test.py
+          python tests/studio_test.py
   mac-usb:
     name: Mac companion and Waveshare USB
     runs-on: ubuntu-latest

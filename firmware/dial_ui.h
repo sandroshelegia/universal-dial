@@ -243,6 +243,7 @@ struct Geometry {
  }
  int closestSquared(int n)const{return spacing(n).closestSquared;}
  // The compact shortcut page reserves the same central area for its label.
+ constexpr bool supportsKeyboard()const{return inches>=1.75;}
  constexpr int shortcutCenter()const{return centeredDisk(side,orbit);}
  // Every shortcut gets the same circular target. Extend its radius by at
  // most the radial clearance or half the smallest gap between buttons.
@@ -288,9 +289,12 @@ constexpr unsigned lightAccent(int level,unsigned active=lights){
  return level<0?offline:level>0?active:settings;
 }
 // A bright destination needs a dark pulse to remain visible.
-constexpr unsigned contrast(unsigned rgb){
- const unsigned luma=54*(rgb>>16)+183*((rgb>>8)&255)+19*(rgb&255);
- return luma<80*256?0xffffff:0;
+// Compare black and white contrast after the panel's RGB565 truncation.
+// The equal-contrast point is sqrt(.05 * 1.05) - .05.
+inline unsigned contrast(unsigned rgb){
+ const auto linear=[](float x){return x<=.04045f?x/12.92f:std::pow((x+.055f)/1.055f,2.4f);};
+ const float luminance=.2126f*linear(((rgb>>19)&31)/31.f)+.7152f*linear(((rgb>>10)&63)/63.f)+.0722f*linear(((rgb>>3)&31)/31.f);
+ return luminance<.179129f?0xffffff:0;
 }
 constexpr unsigned pulse(unsigned rgb){
  const unsigned luma=54*(rgb>>16)+183*((rgb>>8)&255)+19*(rgb&255);

@@ -133,6 +133,14 @@ class Canvas {
     }
     return true;
   }
+  void capsule(int x,int y,int half,int radius,unsigned color) {
+    circle(x-half,y,radius,color);
+    circle(x+half,y,radius,color);
+    const int left=std::clamp(x-half,0,side),right=std::clamp(x+half,0,side);
+    const auto c=swap(rgb(color));
+    for(int row=std::max(first,y-radius+1);row<std::min(first+rows,y+radius);++row)
+      std::fill(pixels+(row-first)*side+left,pixels+(row-first)*side+right,c);
+  }
   void circle(int cx,int cy,float r,unsigned color) {
     const uint16_t c=rgb(color);
     if (r<=0) return;
@@ -192,7 +200,27 @@ class Canvas {
     while(g->em<size && g+1!=end && key==g[1].id)++g;
     return g;
   }
+  void weatherIcon(int x,int y,std::string_view key,int size,unsigned fallback,uint8_t opacity=255) {
+    bool found=false;
+    for(const auto &layer:atlas::skyLayers){
+      if(key!=layer.condition){
+        if(found)break;
+        continue;
+      }
+      const auto *g=iconMask(layer.mask,size);
+      if(!g)break;
+      mask(*g,x-size/2,y-size/2,size,rgb(layer.color),opacity);
+      found=true;
+    }
+    // A missing shortcut layer must not re-enter the shortcut painter.
+    if(!found)icon(x,y,key=="weather-focus"?"partlycloudy":key,size,fallback,opacity);
+  }
   void icon(int x,int y,std::string_view key,int size,unsigned color,uint8_t opacity=255) {
+    // Only the default shortcut uses the two-tone palette.
+    if(key=="weather-focus" || (key=="weather" && color==dial_ui::theme::weather)){
+      weatherIcon(x,y,key=="weather"?"partlycloudy":"weather-focus",size,color,opacity);
+      return;
+    }
     if((key=="eye" || key=="eye-off") && size>0){
       const int left=x-size/2,top=y-size/2;
       for(int j=std::max(0,first-top);j<std::min(size,first+rows-top);++j){

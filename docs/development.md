@@ -64,6 +64,8 @@ The shared firmware owns the Mac player, transport protocol and controls. A boar
 
 Edit the corresponding [SVG](../assets/icons). Use a 24 × 24 viewBox and a flat list of paths or rectangles with `currentColor`. Keep the drawing centered. The vent, radiator and laptop use 20 units of visible width, preserving their proportions. Register selectable item names in `modules.json`. See [tools/icons.py](../tools/icons.py) for names that reuse another drawing. A drawing by itself adds no new feature or control.
 
+Weather artwork uses one path per solid hex fill. The generator creates native masks for the colored layers. The clock, current conditions and forecasts use these colors. Shared controls such as heating still use their own tint. The unknown state uses a single fallback mask.
+
 For weather, use the [Home Assistant condition name](https://developers.home-assistant.io/docs/core/entity/weather/) as the filename under `assets/icons/weather` and specify its color in [weather.json](../assets/weather.json). The `weather` color follows the module accent. The extra `unknown` drawing handles unsupported states.
 
 For timed media jumps, use the numbered MDI pair `rewind-N` and `fast-forward-N` matching the player's actual interval in seconds. The video controls use 15 seconds. Add a new interval only when a player supports it. Keep `previous` and `next` for track changes. The standard Home Assistant media module issues track commands.

@@ -1,5 +1,6 @@
-<!-- Adapted for Universal Dial by Unified Dial contributors. See NOTICE.md and assets/ for source licenses. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <title>MDI weather-cloudy</title>
-  <path d="M128 43Q99 43 74.5 57.0Q50 71 35.5 95.5Q21 120 21.0 149.0Q21 178 35.5 202.5Q50 227 74.5 241.5Q99 256 128 256Q144 294 178.5 317.5Q213 341 256 341Q292 341 323.0 324.0Q354 307 373.0 277.5Q392 248 395 213H405Q441 213 466.0 188.0Q491 163 491.0 128.0Q491 93 466.0 68.0Q441 43 405 43ZM405 171H363V192Q363 221 348.5 245.5Q334 270 309.5 284.5Q285 299 256 299Q216 299 186.5 273.5Q157 248 151 209Q139 213 128 213Q101 213 82.5 194.5Q64 176 64.0 149.5Q64 123 82.5 104.0Q101 85 128 85H405Q423 85 435.5 97.5Q448 110 448.0 128.0Q448 146 435.5 158.5Q423 171 405 171Z" transform="translate(12 12) scale(0.046875 -0.046875) translate(-256 -192)" fill="currentColor" />
+<!-- Adapted for Universal Dial by Unified Dial contributors. See NOTICE.md and assets/ for licenses. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img">
+  <title>Cloudy</title>
+  <!-- Material Design Icons by Pictogrammers, adapted with colored layers -->
+  <path fill="#f9f9f9" d="M6,19A5,5 0 0,1 1,14A5,5 0 0,1 6,9C7,6.65 9.3,5 12,5C15.43,5 18.24,7.66 18.5,11.03L19,11A4,4 0 0,1 23,15A4,4 0 0,1 19,19H6M19,13H17V12A5,5 0 0,0 12,7C9.5,7 7.45,8.82 7.06,11.19C6.73,11.07 6.37,11 6,11A3,3 0 0,0 3,14A3,3 0 0,0 6,17H19A2,2 0 0,0 21,15A2,2 0 0,0 19,13Z"/>
 </svg>

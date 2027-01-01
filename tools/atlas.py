@@ -104,9 +104,35 @@ for _, p in icons.panels(modules['lights']['limit']):
 control_glyphs = {'arrow-up':0xf005d,'arrow-down':0xf0045,'brightness':0xf00de,'vibrate':0xf0566,'fan':0xf0210,'fan-speed-1':0xf1472,'fan-speed-2':0xf1473,
                   'fan-speed-3':0xf1474,'fan-auto':0xf171d,'hand-back-right':0xf0e47,
                   'thermometer':0xf050f,'leaf':0xf032a,'water':0xf058c}
+# The normal mask remains available to single-color controls such as Heat.
+# Weather readings draw the colored paths separately at the same native sizes.
+layers = {}
+weather_rows = []
+for condition in icons.weather:
+    if condition == 'unknown':
+        continue
+    paths = icons.shapes(icons.masters[condition])
+    for index, (tag, attrs) in enumerate(paths):
+        if tag != 'path' or set(attrs) != {'fill', 'd'} or not attrs['fill'].startswith('#'):
+            raise ValueError(f'Expected a solid color path for {condition}')
+        key = condition
+        if len(paths) > 1:
+            key = f'!sky-{condition}-{index}'
+            sizes[key] = sizes[condition] | (sizes['weather'] if condition == 'partlycloudy' else set())
+            layers[key] = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{attrs["d"]}"/></svg>'
+        weather_rows.append(f'  {{"{condition}","{key}",0x{attrs["fill"][1:]}}},')
+
+# The idle shortcut is the partly cloudy condition. Only selection needs extra layers.
+sizes['weather-cloud-fill'] = sizes['weather']
+layers['weather-cloud-fill'] = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{icons.weather_cloud()}"/></svg>'
+weather_rows.extend([
+    '  {"weather-focus","weather-cloud-fill",0xf9f9f9},',
+    '  {"weather-focus","weather",0x000000},',
+])
+
 offsets = {}
 for key in sorted(sizes):
-    src=key if key in control_glyphs else icons.masters[icons.aliases.get(key,key)]
+    src=key if key in control_glyphs or key in layers else icons.masters[icons.aliases.get(key,key)]
     for size in sorted(sizes[key]):
         if (src,size) in offsets:
             rows.append(f'  {{"{key}",{offsets[src,size]},{size},{size},{size},{size},0,0}},')
@@ -119,7 +145,8 @@ for key in sorted(sizes):
             l,t,r,b=draw.textbbox((0,0),char,font=font)
             draw.text(((size*4-l-r)//2,(size*4-t-b)//2),char,font=font,fill=255)
         else:
-            png=resvg_py.svg_to_bytes(svg_string=src.read_text(),width=size*4,height=size*4)
+            svg=layers[key] if key in layers else src.read_text()
+            png=resvg_py.svg_to_bytes(svg_string=svg,width=size*4,height=size*4)
             alpha=Image.open(BytesIO(png)).getchannel('A')
         image=alpha.resize((size,size),Image.Resampling.BOX)
         if image.size!=(size,size) or not image.getbbox():
@@ -133,6 +160,8 @@ with StringIO() as f:
     print('struct Glyph {const char *id; int offset, em, w, h, advance, x, y;};',file=f)
     print(f'inline constexpr int firstIcon={first_icon};',file=f)
     print('inline constexpr Glyph glyphs[]={',*rows,'};',sep='\n',file=f)
+    print('struct SkyLayer {const char *condition; const char *mask; unsigned color;};',file=f)
+    print('inline constexpr SkyLayer skyLayers[]={', *weather_rows, '};',sep='\n',file=f)
     print('inline constexpr uint8_t masks[]={',file=f)
     for pos in range(0,len(data),40):
         print(','.join(map(str,data[pos:pos+40]))+',',file=f)

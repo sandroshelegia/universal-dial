@@ -61,6 +61,8 @@ int main(int argc, char **argv) {
     }else if(attr=="temperature")ud::report(item,attr,"20.5");
     else if(attr=="current_temperature")ud::report(item,attr,"19.2");
     else if(attr=="hvac_modes")ud::report(item,attr,"['heat', 'off']");
+    else if(attr=="min_temp")ud::report(item,attr,"7");
+    else if(attr=="max_temp")ud::report(item,attr,"35");
     else if(attr=="target_temp_step")ud::report(item,attr,"0.5");
   });
   std::vector<uint16_t> frame(side*side+2,0xabcd);
@@ -119,13 +121,17 @@ int main(int argc, char **argv) {
       dial.turn(1);
       confirm();
       assert(dial.page()==ud::UI::Page::Climate);
-      // Saving returns to Back on all panels. Heat is the only running
-      // mode for this fixture, so one step back selects Power directly.
-      dial.turn(-1);
+      // Saving restores Set temp. The only other control is Power.
+      assert(dial.focus().index==0);
+      dial.turn(1);
       confirm();
       assert(dial.page()==(module.items.size()>1?ud::UI::Page::Devices:ud::UI::Page::Ring));
       const auto before=actions.size();
-      confirm();
+      if(module.items.size()>1){
+        assert(dial.focus().index==0);
+        for(size_t j=0;j<module.items.size();++j)dial.turn(1);
+        confirm();
+      }
       assert(dial.page()==ud::UI::Page::Ring && actions.size()==before);
     }
   }

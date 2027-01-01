@@ -46,11 +46,12 @@ inline void load() {
   nvs_handle_t handle;
   if(nvs_open("unified_dial",NVS_READONLY,&handle)!=ESP_OK)return;
   size_t len=0;
-  if(nvs_get_blob(handle,"profile",nullptr,&len)==ESP_OK && len && len<=maxBytes){
+  const auto result=nvs_get_blob(handle,"profile",nullptr,&len);
+  if(result==ESP_OK && len && len<=maxBytes){
     std::string json(len,' ');
-    if(nvs_get_blob(handle,"profile",json.data(),&len)!=ESP_OK || !settings.load(json))
-      ESP_LOGW("dial","Invalid saved data, starting with empty menu");
-  }
+    settings.profileRecovery=nvs_get_blob(handle,"profile",json.data(),&len)!=ESP_OK || !settings.load(json);
+  }else settings.profileRecovery=result!=ESP_ERR_NVS_NOT_FOUND;
+  if(settings.profileRecovery)ESP_LOGW("dial","Invalid saved data. Restore a profile from Home Assistant.");
   nvs_close(handle);
 }
 inline void transmit(const Action &cmd) {
@@ -134,6 +135,7 @@ inline void begin(esphome::api::APIServer *api,dial_ui::Geometry layout,
   panelGeometry=layout;
   settings.maxButtons=panelGeometry.maxButtons();
   settings.macSupported=usbMedia!=nullptr;
+  settings.cameraSupported=heap_caps_get_total_size(MALLOC_CAP_SPIRAM)>0;
   load();
   inverted=baseInverted!=settings.profile.flip;
   screen=std::make_unique<UI>(settings.profile,panelGeometry,pressButton,tuning);
@@ -155,7 +157,7 @@ inline void begin(esphome::api::APIServer *api,dial_ui::Geometry layout,
   screen->wifi.join=[](const std::string &name,const std::string &key){
     return !settings.restarting && localwifi::radio.join(name,key,"device",esphome::millis(),true);
   };
-  screen->photoSupported=heap_caps_get_total_size(MALLOC_CAP_SPIRAM)>0;
+  screen->photoSupported=settings.cameraSupported;
   screen->saveDisplay=[](){return settings.saveDisplay(storeProfile);};
   screen->saveOrder=[](const auto &order,int position){return settings.saveOrder(order,storeProfile,position);};
   screen->send=[](const Item &it,const std::string &name,const std::string &value){
@@ -396,12 +398,7 @@ void tick(Display *panel,Light *backlight,Clock now) {
       commands.clear();
       settings.profile.roomReading.clear();
       settings.profile.clockReading.clear();
-      for(auto &m:settings.profile.modules)for(auto &i:m.items){
-        i.state.clear();i.summary.clear();i.token.clear();i.bellPending=i.bellSeen=false;i.ringEpoch=i.releaseEpoch=0;
-        // Cached forecasts survive a short HA reconnect. The normal
-        // availability checks still hide stale data while offline.
-        if(i.icon=="fire" && m.type=="climate"){i.mode.clear();i.fireStatus.clear();i.temperature=NAN;i.flame=NAN;i.flameMax=0;i.current=NAN;i.modes.clear();}
-      }
+      for(auto &m:settings.profile.modules)for(auto &i:m.items)invalidateReports(i);
     }
     ui.connected=online;ui.contentChanged();
   }

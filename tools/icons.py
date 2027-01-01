@@ -1,5 +1,6 @@
 """The dashboard and firmware consume the same local 24-unit drawings."""
 import json
+import yaml
 import os
 from pathlib import Path
 import re
@@ -41,12 +42,26 @@ def shapes(path):
             continue
         if tag not in ('path', 'rect') or len(item) or set(item.attrib)-allowed:
             raise ValueError(f'Unsupported shape in {path}')
-        if any(item.get(k,'none') not in ('currentColor','none') for k in ('fill','stroke')):
-            raise ValueError(f'Use currentColor in {path}')
+        for attr in ('fill', 'stroke'):
+            value = item.get(attr, 'none')
+            if value in ('currentColor', 'none'):
+                continue
+            if path.parent == folder/'weather' and attr == 'fill' and re.fullmatch('#[0-9a-fA-F]{6}', value):
+                continue
+            raise ValueError(f'Invalid {attr} in {path}')
         parts.append([tag,item.attrib])
     if not parts:
         raise ValueError(f'No shapes in {path}')
     return parts
+
+
+def weather_cloud():
+    """Use the outer contour of the shortcut cloud under its selected outline."""
+    sun, cloud = shapes(masters[aliases['weather']])
+    outer, separator, hole = cloud[1]['d'].partition('ZM')
+    if sun[0]!='path' or cloud[0]!='path' or not separator or 'M' in hole:
+        raise ValueError("Expected a sun and a cloud with one closed inner contour")
+    return outer + 'Z'
 
 
 def panels(light_limit=None):
@@ -56,9 +71,14 @@ def panels(light_limit=None):
         subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-o', str(program),
                         str(root/'tools/panels.cpp')], check=True)
         for board in sorted((root/'boards').glob('*.yaml')):
-            props = dict(re.findall(r'^  (side|display_inches|press_button|darkness|grey_mix): "([^"]+)"',
-                                    board.read_text(),re.M))
-            fields = {k: json.loads(v) for k,v in props.items()}
+            # Read substitutions without constructing ESPHome's custom tags.
+            raw = yaml.load(board.read_text(), Loader=yaml.BaseLoader)['substitutions']
+            props = {key: raw[key] for key in ('side','display_inches','press_button','darkness','grey_mix')}
+            fields = {k: json.loads(v.lower()) for k,v in props.items()}
+            if (raw['board_name'] != board.stem or type(fields['side']) is not int or
+                    type(fields['press_button']) is not bool or not 0 < fields['display_inches'] < 100 or
+                    any(type(fields[k]) is not int or not 0<=fields[k]<=100 for k in ('darkness','grey_mix'))):
+                raise ValueError(f'Invalid panel substitutions in {board.name}')
             fields.update(json.loads(subprocess.check_output([str(program),props['side'],props['display_inches']])))
             if light_limit:
                 fields.update(json.loads(subprocess.check_output(

@@ -1,5 +1,6 @@
 """Package only known installer files from a clean checkout."""
 import hashlib, json, os, re, shutil, subprocess, zipfile
+from dial_boards import BOARDS
 from pathlib import Path
 
 def digest(path):
@@ -27,7 +28,7 @@ def package(root, site):
     shutil.copyfile(source,site/source.name)
     for name in (source.name,'notices.zip'):
         shutil.copyfile(site/name,out/name)
-    for board in ('elecrow','waveshare','m5stack'):
+    for board in BOARDS:
         folder=site/board
         image=folder/'firmware.factory.bin'
         manifest=folder/'manifest.json'
@@ -50,7 +51,7 @@ def package(root, site):
     allowed={'index.html','install.js','notices.zip',source.name,'revision.txt','SHA256SUMS',
              'dial-studio.html','dial-preview.html','demo/index.html','demo/unified-dial.js',
              'screens-240.png','screens-360.png','screens-480.png','web/LICENSE'}
-    for board in ('elecrow','waveshare','m5stack'):
+    for board in BOARDS:
         allowed.update(board+'/'+f for f in ('manifest.json','SHA256SUMS','firmware.factory.bin','components.zip','sources.zip'))
     for p in site.rglob('*'):
         name=p.relative_to(site).as_posix()

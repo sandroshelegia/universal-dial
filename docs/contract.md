@@ -41,6 +41,7 @@ The optional root options object supports the following keys. Times use minutes 
 | haptics | Integer 0–3, default 1. Off, Light, Medium, Strong on supported boards. Off silences all pulses. |
 | hapticLimits | Boolean, default true. Set this and hapticClicks to false for Alerts only when the device advertises haptic_alerts_only. |
 | hapticClicks | Boolean, default true. False silences ordinary clicks. The editor offers this when `read_settings` reports both `haptics` and `haptic_events`. |
+| controlSeconds | 20 (default), 40, 60 or 120 seconds of inactivity on a control screen. Omit the key unless the dial reports `control_timeout`. |
 | idleBrightness, nightBrightness | 0–100 percent, defaults 10 and 0 |
 | nightStart, nightEnd | 0–1439, defaults 1380 and 420 |
 | morningStart, morningEnd, eveningStart | 0–1439, defaults 420, 600 and 1260. Morning must end after its start and by evening. |

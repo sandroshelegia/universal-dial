@@ -20,7 +20,8 @@ void fixtures(ud::Profile &p, View view){
   ac.swings={"off","vertical","horizontal","both"};ac.swing="vertical";
   ac.presets={"home","eco","away"};ac.preset="eco";
   if(view==Presets){
-    ac.presets={"medium","moderate","standard","evening comfort"};ac.preset="medium";
+    ud::report(ac,"preset_modes","['medium', 'moderate', 'standard', 'evening comfort']");
+    ud::report(ac,"preset_mode","medium");
   }
   if(view==UnitOffline)ac.state="unavailable";
   if(view==UnitOff || view==UnitStart){ac.state="off";ac.lastMode="cool";}
@@ -161,8 +162,8 @@ int selectView(ud::UI &ui,ud::Profile &p,View v,const Geometry &g,int slot,int w
       if(v>=Target && v<=Presets){turn(v-Target);center();}
       if(v==Flame || v==FireMode || v==FireTarget){turn(v==FireMode);center();}
       if(v>=LampMenu && v<=Hue){
-        if(!g.lightMenu(int(p.modules[2].items.size())+2).compact)turn(1);
-        center();
+        if(g.lightMenu(int(p.modules[2].items.size())+2).compact)ui.tap(mid,mid+g.fraction(170,480));
+        else {turn(1);center();}
         if(v==Hue || v==Kelvin){turn(v==Hue?2:1);center();}
       }
       if(v==Confirm || v==Review)center();

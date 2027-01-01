@@ -38,13 +38,13 @@ class UI {
   bool beginMove(int x,int y){
     if(page_!=Page::Ring || reminder() || moving() || count()<3)return false;
     const int hit=hitSlot(x,y,count(),layout().orbit,layout().touchDiameterSquared(count()));
-    if(hit<=0 || hit>=count())return false;
+    if(hit<=0 || hit>=count() || (hit==slot_ && lightShown_))return false;
     draftSettings_=settingsSlot();
     for(int i=0;i<int(profile_.modules.size());++i)draftOrder_.push_back(i);
     slot_=hit;
     moveStarted_=now_;
     menuType_={};
-    settled_=false;
+    ringState_=RingState::Waiting;
     lightShown_=0;
     powerShown_.clear();
     wake();
@@ -194,6 +194,7 @@ class UI {
     if(page_==Page::Cameras && now_-viewerEntered_<1800 && now-viewerEntered_>=1800)dirty=true;
     if(page_==Page::Gate && openedButton_>=0 && now-openedAt_>=350){openedButton_=-1;dirty=true;}
     now_ = now;
+    if(notice_ && now-noticeAt_>=1800){notice_=nullptr;dirty=true;}
     if(mac.expireFavorite(now))dirty=true;
     if(page_==Page::Wifi && wifi.tick(now,animations()))dirty=true;
     if(desk_.advance(now)){
@@ -214,12 +215,19 @@ class UI {
             if(moving())interrupted_={Page::Ring,0,0,0};
             if(page_==Page::Gate)interrupted_={Page::Ring,slot_,0,0};
             if(page_==Page::Adjust || page_==Page::Wifi)interrupted_={Page::Settings,slot_,settingPosition_,0};
-            else if(page_==Page::Starting || page_==Page::Target || page_==Page::Flame)
+            else if(lampEditor()){
+              const Page destination=clockOrigin_ && lampParent()==Page::Ring?Page::Clock:lampParent();
+              interrupted_={destination,slot_,device_,0};
+            }else if(page_==Page::Starting || deviceEditor())
               interrupted_={clockEdit_?Page::Clock:Page::Climate,slot_,0,0};
-            else if(page_==Page::Confirm)interrupted_={Page::Clock,0,0,0};
+            else if(page_==Page::Confirm){
+              const Page list=module(slot_).type=="routines"?Page::Routines:Page::Scenes;
+              interrupted_={fromClock_?Page::Clock:list,slot_,scene_,0};
+            }
           }
-          discardAdjust_=true;
-          wake();open(gate);discardAdjust_=false;call_=true;released_=false;++callGeneration_;
+          wake();
+          // A call is an interruption, not a change of shortcut origin.
+          slot_=gate;go(Page::Gate,1);call_=true;released_=false;++callGeneration_;
           signalHaptic(HapticEvent::Alert);
           callStarted_=now_;
           callEpoch_=bell.ringEpoch;
@@ -238,8 +246,8 @@ class UI {
     }
     // Only direct actions acquire a ring on the main menu. A shortcut
     // that opens a page stays passive, even after the dwell interval.
-    if(page_==Page::Ring && !moving() && !settled_ && now_-ringAt_>=750){
-      settled_=true;
+    if(page_==Page::Ring && !moving() && ringState_==RingState::Waiting && now_-ringAt_>=750){
+      ringState_=RingState::Active;
       dirty=true;
     }
     if(page_==Page::Starting){
@@ -252,23 +260,18 @@ class UI {
         else if(it.state=="dry" || it.state=="fan_only" || (it.icon=="fire" && it.mode=="eco"))go(Page::Climate);
       }
     }
-    // Only continuous adjustments apply on a pause. A menu choice or
-    // scene always requires an explicit confirmation.
-    if(pendingValue_ && !holding && now-activity_>=2000)applyValue();
     const auto elapsed=now-activity_;
     if(page_==Page::Wifi && wifi.visible() && (elapsed>=15000 || reminder())){
       wifi.toggleView();dirty=true;
     }
-    constexpr unsigned controlTimeout=20000;
+    const unsigned controlTimeout=1000u*profile_.controlSeconds;
     const unsigned idle=1000u*profile_.idle_seconds;
     if(page_!=Page::Clock && page_!=Page::Ring){
       // Incoming calls have their own deadline above. Wi-Fi allows time
       // to enter a password. All other pages share one inactivity timer.
       const unsigned limit=page_==Page::Wifi?120000:controlTimeout;
       if(!call_ && elapsed>=limit){
-        discardAdjust_=page_!=Page::Adjust || (setting_!=0 && setting_!=4);
         returnToClock();
-        discardAdjust_=false;
       }
     }else if(moving()){
       if(!holding && elapsed>=controlTimeout)endMove(false);
@@ -294,7 +297,7 @@ class UI {
     controlChanged_=false;
     if(page_==Page::Starting)return;
     if(page_==Page::Wifi){
-      signalHaptic(wifi.turn(direction>0?1:-1,compact())?HapticEvent::Limit:HapticEvent::Click);
+      signalHaptic(wifi.turn(direction>0?1:-1)?HapticEvent::Limit:HapticEvent::Click);
       return;
     }
     if(page_==Page::Fan)fanChoiceMoved_=true;
@@ -324,7 +327,7 @@ class UI {
       case Page::Clock: slot_ = 0; go(Page::Ring); break;
       case Page::Ring:
         slot_ = dial_ui::navigation::ring(slot_, dir, count());
-        settled_=false;
+        ringState_=RingState::Waiting;
         ringAt_=now_;
         break;
       case Page::Lights: {
@@ -338,7 +341,7 @@ class UI {
       }
       case Page::Target: {
         const auto &it = item(device_);
-        if (adjustable(it))adjustValue(bounded(draft_, step(it), it.minimum, it.maximum));
+        if (adjustable(it))adjustValue(targetGrid(it,bounded(draft_, step(it), it.minimum, it.maximum)));
         break;
       }
       case Page::Mac: blocked=turnMac(dir);break;
@@ -382,7 +385,6 @@ class UI {
         break;
       default:
         index_ = bounded(focusedIndex(), 1, 0, std::max(0, choices()-1));
-        returnedToBack_ = false;
         break;
     }
     signalHaptic(blocked ? HapticEvent::Limit : HapticEvent::Click);
@@ -393,13 +395,13 @@ class UI {
     signalHaptic(HapticEvent::Click);
     if(reminder()){dismissReminder(false);return;}
     wake();
-    // Press opens a shortcut. Once inside a single-disk control the switch
-    // always goes up one level, including from a draft or Run confirmation.
+    // Compact editors use the physical switch for Back. The Wi-Fi
+    // picker always confirms the selected character with the switch.
     if(page_==Page::Wifi){
       // A touch keyboard has no highlighted dial letter to confirm.
-      if(!compact() && wifi.editing() && wifi.grid){
+      if(wifi.editing() && wifiGrid()){
         wifi.grid=false;wifi.hover=wifi.confirmed=-1;++wifi.revision;
-      }else wifiKey(compact()?WifiSetup::Key::Back:WifiSetup::Key::Select);
+      }else wifiKey(WifiSetup::Key::Select);
       return;
     }
     if(moving()){endMove(true);return;}
@@ -471,8 +473,9 @@ class UI {
       if(wifi.editing() && !wifiGrid()){
         const int b=hitSlot(x,y,WifiSetup::ButtonCount,orbit(),layout().touchDiameterSquared(WifiSetup::ButtonCount));
         if(b==WifiSetup::Back)wifiKey(Key::Back);
+        else if(b==WifiSetup::Keyboard && !geometry_.supportsKeyboard())wifi.touch(WifiSetup::Space);
         else if(b>=0)wifi.button(b);
-        else if(near(x,y,center_,center_,disk()))wifiKey(Key::Select);
+        else if(near(x,y,center_,center_,layout().shortcutCenter()))wifiKey(Key::Select);
       }else if(near(x,y,center_,center_+orbit(),radius()+layout().edgeGap()/2)){
         wifiKey(Key::Back);
       }else if(wifi.editing()){
@@ -510,9 +513,9 @@ class UI {
       }
       const bool media=macClock();
       if(media && clockButtonHit(x,y,center_-orbit())){
-        open(find("mac"));macFromClock_=true;
+        open(find("mac"));
       }else if(weather>0 && y<center_ && clockWeatherHit(x,y,weather,target,routine,media)){
-        open(weather);weatherFromClock_=true;
+        open(weather);
       }
       else if(!compact() && bottom && target.unit>=0){
         if(!adjustable(module(target.slot).items[target.unit])){
@@ -530,7 +533,8 @@ class UI {
       }
       else activate();
     } else if(page_==Page::Target && clockEdit_){
-      if(clockButtonHit(x,y,center_+orbit()) || near(x,y,center_,center_,disk()))activate();
+      if(clockButtonHit(x,y,clockCancelY()))returnToClock();
+      else if(clockButtonHit(x,y,center_+orbit()) || near(x,y,center_,center_,disk()))activate();
     } else if(routineReview()){
       for(int i=0;i<2;++i){
         const auto p=routineButton(i);
@@ -553,8 +557,12 @@ class UI {
       if(!hardware_.hasPhysicalPress)back();
     } else if (page_==Page::Cameras || page_==Page::Scores || page_ == Page::Weather) {
       back();
-    } else if (touchExit() && near(x,y,center_,exitY(),px(46))) {
-      exitEditor();
+    } else if ((compactAdjust() || touchExit()) && y>=exitY()-px(46)) {
+      // A near miss beside Back must never save or toggle the center action.
+      if(near(x,y,center_,exitY(),px(46))){
+        if(compactAdjust())openLampControls(index_);
+        else exitEditor();
+      }
     } else if(page_==Page::Mac){
       tapMac(x,y);
     } else if (deskPanel() && near(x,y,center_,center_,disk())){
@@ -604,11 +612,16 @@ class UI {
         if(page_==Page::Ring && module(hit).type=="lights" && module(hit).items.size()==1){
           if(hit!=slot_){
             slot_=hit;
-            settled_=false;
+            ringState_=RingState::Waiting;
             ringAt_=now_;
             lightShown_=0;
-          }else activate();
-        }else if (slot_ == hit && page_==Page::Ring && (lightShown_ || !powerShown_.empty()))activate();
+          }else if(lightShown_){
+            ringState_=RingState::Browsing;
+            lightShown_=0;
+          }else if(ringState_==RingState::Browsing){
+            ringState_=RingState::Active;
+          }
+        }else if (slot_ == hit && page_==Page::Ring && !powerShown_.empty())activate();
         else if (slot_ == hit && page_ != Page::Ring) exitEditor();
         else open(hit);
       }
@@ -774,14 +787,19 @@ class UI {
   float draft_ = 0, volume_ = NAN;
   std::vector<Text> offeredModes_;
   Text targetMode_;
+  float targetStep_=1;
+  unsigned editEpoch_=0;
   uint32_t now_ = 0, activity_ = 0, volumeAt_ = 0;
   uint32_t viewerEntered_=0;
   int openedButton_=-1;
-  bool dim_ = false, returnedToBack_ = false, settled_=true;
+  bool dim_ = false;
+  // After Back the same shortcut remains selected, with no automatic re-entry.
+  enum class RingState { Waiting, Active, Browsing };
+  RingState ringState_=RingState::Active;
   uint32_t ringAt_=0, started_=0;
   unsigned startRevision_=0;
   Text startMode_;
-  bool clockEdit_=false,macFromClock_=false,weatherFromClock_=false,seenCamera_=false,gateTurned_=false;
+  bool clockEdit_=false,clockOrigin_=false,seenCamera_=false,gateTurned_=false;
   unsigned lastVolumeAt_=0;
   int volumeRun_=0,volumeDirection_=0;
   // Freeze the description as the confirmation opens. A later sensor
@@ -803,6 +821,10 @@ class UI {
     return page_==Page::LightMenu || page_==Page::LightLevel ||
            page_==Page::LightWhite || page_==Page::LightColor;
   }
+  bool deviceEditor()const{
+    return lampEditor() || page_==Page::Mode || page_==Page::Fan || page_==Page::Swing ||
+           page_==Page::Preset || page_==Page::Target || page_==Page::Flame;
+  }
   // The configured light count determines the parent, regardless of how
   // the user arrived or whether the light is currently on or available.
   Page lampParent()const{return size()>1?Page::Lights:Page::Ring;}
@@ -815,11 +837,17 @@ class UI {
   int disk() const { return layout().disk; }
   bool compact() const { return layout().compact; }
   int skipOffset() const { return compact() ? disk()*2/3 : orbit(); }
-  bool touchExit() const {
-    return compact() && !hardware_.hasPhysicalPress &&
-           (page_==Page::Media || page_==Page::Target || page_==Page::Adjust);
+  bool compactAdjust() const {
+    return page_==Page::Lights && compact() && index_<size() && ready(item(index_)) &&
+           item(index_).state=="on" && item(index_).dimmable;
   }
-  int exitY() const { return center_+px(158); }
+  bool touchExit() const {
+    return compact() && (lampEditor() || page_==Page::Media || page_==Page::Target ||
+      page_==Page::Adjust || page_==Page::Flame || page_==Page::Mode ||
+      page_==Page::Fan || page_==Page::Swing || page_==Page::Preset || page_==Page::Confirm);
+  }
+  int exitY() const { return center_+px(170); }
+  int clockCancelY() const {return center_-orbit()+px(9);}
   dial_ui::theme::LightRing lights() const { return {size()+2}; }
 
   static bool near(int x,int y,int cx,int cy,float r) {
@@ -916,16 +944,37 @@ class UI {
   bool adjustable(const Item &it) const {
     if(it.icon=="fire" && (it.mode!="thermostat" || it.thermostatEntity.empty() || !it.fireReady()))return false;
     return ready(it) && it.state!="off" && it.state!="fan_only" && it.state!="dry" &&
-           std::isfinite(it.temperature) &&
-           std::isfinite(it.minimum) && std::isfinite(it.maximum) && it.maximum>it.minimum;
+           std::isfinite(setpoint(it));
   }
+  // Commands carry hundredths. Keep the step, text and transmitted
+  // number on the same grid. Missing/unusable steps use whole degrees.
   static float step(const Item &it) {
-    return std::isfinite(it.step) && it.step>0 ? it.step : 1.f;
+    if(!std::isfinite(it.step) || it.step<.01f)return 1.f;
+    const float hundredths=std::round(it.step*100.f)/100.f;
+    return std::abs(hundredths-it.step)<.00001f?hundredths:1.f;
   }
-  // A fractional report must not offset the whole-degree knob grid.
-  // Keep the raw report intact until the user actually adjusts the target.
-  static float setpoint(const Item &it) {
-    return step(it)==1.f ? std::round(it.temperature) : it.temperature;
+  static float targetGrid(const Item &it,float value){
+    const float increment=step(it);
+    if(!std::isfinite(value) || !std::isfinite(it.minimum) || !std::isfinite(it.maximum) ||
+       it.minimum>=it.maximum)return NAN;
+    const float base=increment==1.f?0.f:it.minimum;
+    // Clamp step positions first so an uneven upper bound cannot create a
+    // final partial step. Work in hundredths to avoid float endpoint drift.
+    const float unit=std::round(increment*100.f);
+    const float first=std::ceil(std::round((it.minimum-base)*100.f)/unit);
+    const float last=std::floor(std::round((it.maximum-base)*100.f)/unit);
+    if(first>last)return NAN;
+    const float position=std::clamp(std::round((value-base)/increment),first,last);
+    return (std::round(base*100.f)+position*unit)/100.f;
+  }
+  static float setpoint(const Item &it){return targetGrid(it,it.temperature);}
+  static Text targetNumber(float value){
+    auto text=decimal(value,2);
+    if(text.find('.')!=Text::npos){
+      while(text.back()=='0')text.pop_back();
+      if(text.back()=='.')text.pop_back();
+    }
+    return text=="-0"?"0":text;
   }
   // Pin by entity, so reordering groups or devices never changes the target.
   // A hidden or unavailable pinned device must never redirect a touch.
@@ -1014,10 +1063,9 @@ class UI {
   static bool canStop(const Item &it){
     return it.icon=="fire"?it.state=="on" && it.fireReady():contains(it.modes,"off");
   }
-  void stopUnit(const Item &it){
-    if(!canStop(it))return;
-    if(it.icon=="fire")emit(it,"switch.turn_off");
-    else emit(it,"climate.set_hvac_mode","off");
+  bool stopUnit(const Item &it){
+    if(!canStop(it))return false;
+    return it.icon=="fire"?emit(it,"switch.turn_off"):emit(it,"climate.set_hvac_mode","off");
   }
   static bool fanAvailable(const Item &it) {
     return it.icon!="fire" && it.state!="off" && it.state!="dry" && it.fans.size()>1;
@@ -1037,27 +1085,24 @@ class UI {
     return only;
   }
   bool pendingValue_=false;
-  float lastApplied_=NAN;
   void adjustValue(float value){
     if(value==draft_)return;
     draft_=value;
     pendingValue_=true;
   }
-  void applyValue(){
-    if(!pendingValue_)return;
-    pendingValue_=false;
-    if(!editorValid())return;
+  bool applyValue(){
+    if(!pendingValue_)return true;
+    if(!editorValid())return false;
     const auto &it=item(device_);
     const bool flame=page_==Page::Flame;
-    const float current=std::isfinite(lastApplied_)?lastApplied_:flame?it.flame:it.temperature;
-    if(std::abs(draft_-current)<0.001f)return;
-    if(emit(it,flame?"number.set_value":"climate.set_temperature",decimal(draft_,flame?0:2)))
-      lastApplied_=draft_;
+    const float current=flame?it.flame:it.temperature;
+    if(std::abs(draft_-current)<0.001f)return true;
+    return emit(it,flame?"number.set_value":"climate.set_temperature",decimal(draft_,flame?0:2));
   }
   void editTarget(const Item &it) {
     lastClimateSlot_=slot_;
       lastUnit_=device_;
-    targetMode_=it.state;
+    targetMode_=it.state;targetStep_=step(it);
     draft_=std::clamp(setpoint(it),it.minimum,it.maximum);
     go(Page::Target);
   }
@@ -1076,7 +1121,7 @@ class UI {
     go(Page::Starting);
   }
   Text directPower() const {
-    if(page_!=Page::Ring || !settled_ || module(slot_).type!="climate" || size()!=1)return {};
+    if(page_!=Page::Ring || ringState_!=RingState::Active || module(slot_).type!="climate" || size()!=1)return {};
     const auto &it=item(0);
     return it.icon!="fire" && ready(it) && it.state=="off"?startMode(it):Text{};
   }
@@ -1105,14 +1150,14 @@ class UI {
     }else go(Page::LightMenu);
   }
   int directLight() const {
-    if(page_!=Page::Ring || !settled_ || module(slot_).type!="lights" || size()!=1)return 0;
+    if(page_!=Page::Ring || ringState_!=RingState::Active || module(slot_).type!="lights" || size()!=1)return 0;
     const auto &lamp=item(0);
     if(!ready(lamp))return 0;
     return lamp.state=="on"?2:lamp.state=="off"?3:0;
   }
   enum class Control {Temperature, Mode, Fan, Swing, Power, Flame, Preset, None};
   Control shownControl_=Control::None;
-  bool controlChanged_=false,discardAdjust_=false,fanChoiceMoved_=false;
+  bool controlChanged_=false,displaySaved_=false,fanChoiceMoved_=false;
   Control control(int index) const {
     const auto &it=item(device_);
     if(!ready(it))return Control::None;
@@ -1138,6 +1183,7 @@ class UI {
   // Never reinterpret a pending choice if HA changes capabilities while a
   // finger is on the screen. The next press returns to the device controls.
   bool editorValid() const {
+    if(deviceEditor() && item(device_).reportEpoch!=editEpoch_)return false;
     if (page_ == Page::Mode || page_==Page::Fan) {
       const auto &it = item(device_);
       return ready(it) && it.fireReady() && (it.icon!="fire" || it.state=="on") && (page_==Page::Mode ? runningModes(it)==offeredModes_ :
@@ -1153,19 +1199,24 @@ class UI {
       const auto &it=item(device_);
       return ready(it) && it.state!="off" && (page_==Page::Preset?it.presets:it.swings)==offeredModes_;
     }
-    if(page_==Page::Climate && !returnedToBack_ && index_>actions())return false;
+    if(page_==Page::Climate && index_>actions())return false;
     if(page_==Page::Flame){
       const auto &it=item(device_);
       return ready(it) && it.fireReady() && it.state=="on" && it.mode=="manual" && std::isfinite(it.flame) && draft_<=it.flameMax;
     }
     if (page_ == Page::Target) {
       const auto &it = item(device_);
-      return adjustable(it) && it.state == targetMode_ && draft_ >= it.minimum && draft_ <= it.maximum;
+      return adjustable(it) && step(it)==targetStep_ && it.state == targetMode_ && draft_ >= it.minimum && draft_ <= it.maximum;
     }
     return true;
   }
+  const char *notice_=nullptr;
+  uint32_t noticeAt_=0;
+  bool refused(const char *why){notice_=why;noticeAt_=now_;dirty=true;return false;}
   bool emit(const Item &it,const Text &action,const Text &value = {}) {
-    return profile_.live && send && ready(it) && send(it,action,value);
+    if(!profile_.live)return refused("Test mode");
+    if(!ready(it))return refused("Unavailable");
+    return (send && send(it,action,value)) || refused("Not sent");
   }
   static Text decimal(float n,int digits=1) {
     if (!std::isfinite(n)) return "--";
@@ -1173,8 +1224,8 @@ class UI {
     std::snprintf(out,sizeof out,"%.*f",digits,double(n));
     return out;
   }
-  void wake() { activity_ = now_; dim_ = false; dirty = true; }
-  bool wifiGrid()const{return compact() || wifi.grid;}
+  void wake() { notice_=nullptr; activity_ = now_; dim_ = false; dirty = true; }
+  bool wifiGrid()const{return geometry_.supportsKeyboard() && wifi.grid;}
   bool wifiEye(int x,int y)const{
     if(wifi.stage!=WifiSetup::Stage::Password)return false;
     if(wifiGrid())return near(x,y,px(WifiSetup::ShowX),px(WifiSetup::ControlY),px(WifiSetup::ControlRadius));
@@ -1187,7 +1238,6 @@ class UI {
   void wifiKey(WifiSetup::Key key){
     if(wifi.act(key)){
       go(Page::Settings,settingPosition_);
-      returnedToBack_=true;
     }
     dirty=true;
   }
@@ -1196,7 +1246,9 @@ class UI {
     if(moving())draftOrder_.clear();
     scrolls_.clear();
     scrollDelay_=0;
-    if(page_==Page::Adjust && p!=Page::Adjust && (discardAdjust_ || (saveDisplay && !saveDisplay()))){
+    // A display draft is live only for the preview. All departures
+    // except an explicitly successful save roll it back, including calls.
+    if(page_==Page::Adjust && p!=Page::Adjust && !displaySaved_){
       profile_.brightness=previousBrightness_;
       profile_.idle_seconds=previousIdle_;
       profile_.theme=previousTheme_;
@@ -1204,7 +1256,8 @@ class UI {
       profile_.haptics=previousHaptics_;
     }
     if(page_==Page::Mac && p!=Page::Mac)mac.resetPlayerView();
-    if(p!=Page::Mac){macFromClock_=false;volumeDirection_=0;}
+    displaySaved_=false;
+    if(p!=Page::Mac)volumeDirection_=0;
     if(p!=Page::Confirm){fromClock_=false;scheduledDay_=0;}
     if(p!=Page::Gate){call_=false;openedButton_=-1;}
     if(p==Page::Cameras){
@@ -1212,18 +1265,21 @@ class UI {
       seenCamera_=true;
     }
     if(p==Page::Gate)gateTurned_=false;
-    if(p!=Page::Weather)weatherFromClock_=false;
+    if(p==Page::Clock || p==Page::Ring)clockOrigin_=false;
     if(p!=Page::Gate && p!=Page::Cameras)photo=nullptr;
-    pendingValue_=false;lastApplied_=NAN;
-    page_=p; index_=index; returnedToBack_=false; contentChanged();
+    pendingValue_=false;notice_=nullptr;
+    page_=p; index_=index;
+    if(deviceEditor())editEpoch_=item(device_).reportEpoch;
+    contentChanged();
     routineSummary_=routineReview()?item(scene_).summary:Text{};
     controlChanged_=false;
     clockEdit_=false;
-    if(p==Page::Ring){settled_=true;powerShown_.clear();lightShown_=0;}
+    if(p==Page::Ring){ringState_=RingState::Active;powerShown_.clear();lightShown_=0;}
     if (p==Page::Clock || p==Page::Ring || p==Page::Wifi || p==Page::Lights ||
         p==Page::Weather || p==Page::Media || p==Page::Cameras || p==Page::Gate || p==Page::Scores) cue_.fullScreen();
   }
   void open(int slot) {
+    clockOrigin_=page_==Page::Clock;
     slot_=slot;
     const auto &type=module(slot).type;
     if(type=="climate")device_=std::clamp(module(slot).selected,0,size()-1);
@@ -1251,7 +1307,7 @@ class UI {
       }
     } else if (type=="scenes") go(Page::Scenes);
     else if (type=="media") { volume_=NAN; go(Page::Media); }
-    else if(type=="mac"){macFromClock_=false;mac.resetPlayerView();go(Page::Mac);}
+    else if(type=="mac"){mac.resetPlayerView();go(Page::Mac);}
     else if (type=="weather") go(Page::Weather);
     else if(type=="gate")go(Page::Gate,1);
     else if(type=="cameras")go(Page::Cameras,std::clamp(module(slot).selected,0,size()-1));
@@ -1301,25 +1357,20 @@ class UI {
     if(page_==Page::Adjust && setting_==2)return dial_ui::settings::schemeCount;
     return choices();
   }
-  // Back follows the last action even if a delayed climate report adds or
-  // removes the temperature control before the next press.
-  int focusedIndex() const { return returnedToBack_ ? actions() : index_; }
+  int focusedIndex() const { return index_; }
   int activeDot() const { if(page_==Page::Adjust && setting_==6)return profile_.haptics; return page_==Page::Adjust && setting_==2 ? scheme() : focusedIndex(); }
   bool isBack(int i) const { return i >= actions(); }
   void back() {
     switch(page_) {
       case Page::Mac:
         if(mac.browsing){mac.browsing=false;dirty=true;return;}
-        if(macFromClock_){returnToClock();return;}
         break;
-      case Page::Weather: if(weatherFromClock_){returnToClock();return;}break;
       case Page::Climate: if (size()>1) { go(Page::Devices,device_); return; } break;
-      case Page::LightMenu: go(lampParent(),device_);return;
+      case Page::LightMenu: leaveLamp();return;
       case Page::LightLevel: case Page::LightWhite: case Page::LightColor:
-        if(lightChoice_<0)go(lampParent(),device_);
+        if(lightChoice_<0)leaveLamp();
         else go(Page::LightMenu,lightChoice_);
         return;
-      case Page::Flame: go(Page::Climate);return;
       case Page::Gate:
         if(call_){
           wake();
@@ -1328,17 +1379,17 @@ class UI {
           return;
         }
         break;
-      case Page::Target: go(clockEdit_?Page::Clock:Page::Climate); return;
-      case Page::Preset: case Page::Swing: {
-        const auto origin=page_==Page::Preset?Control::Preset:Control::Swing;
+      case Page::Target: case Page::Flame: case Page::Preset:
+      case Page::Swing: case Page::Mode: case Page::Fan: {
+        if(clockEdit_){returnToClock();return;}
+        const auto origin=page_==Page::Target?Control::Temperature:page_==Page::Flame?Control::Flame:
+          page_==Page::Preset?Control::Preset:page_==Page::Swing?Control::Swing:
+          page_==Page::Fan?Control::Fan:Control::Mode;
         go(Page::Climate);
-        for(int i=0;i<actions();++i)if(control(i)==origin)index_=i;
-        return;
-      }
-      case Page::Mode: case Page::Fan: {
-        const auto origin=page_==Page::Fan?Control::Fan:Control::Mode;
-        go(Page::Climate);
-        for(int i=0;i<actions();++i)if(control(i)==origin)index_=i;
+        // Capabilities can change while a child is open. Never fall
+        // through to a different action if the original one disappeared.
+        index_=actions();
+        for(int i=0;i<actions();++i)if(control(i)==origin){index_=i;break;}
         return;
       }
       case Page::Starting: go(Page::Climate); return;
@@ -1349,34 +1400,27 @@ class UI {
       case Page::Adjust: go(Page::Settings,settingPosition_); return;
       default: break;
     }
-    go(Page::Ring);
+    if(clockOrigin_)returnToClock();
+    else go(Page::Ring);
   }
-  // Returning from a child highlights Back on the parent when available.
-  void finishChoice() {
-    back();
-    returnedToBack_ = actions()>0;
-    if(page_==Page::Lights)index_=size()+1;
+  void leaveLamp(){
+    if(lampParent()==Page::Ring && clockOrigin_)returnToClock();
+    else go(lampParent(),device_);
   }
-  void exitEditor(){
-    // Back never passes the highlighted option to activate(). Restore
-    // display previews locally and drop pending device edits in go().
-    discardAdjust_=true;
-    finishChoice();
-    discardAdjust_=false;
-  }
+  void exitEditor(){back();}
   void activate() {
     if(controlChanged_){dirty=true;return;}
-    if(returnedToBack_){finishChoice();return;}
     if(!editorValid()){back();return;}
     switch(page_) {
       case Page::Clock: slot_=0; go(Page::Ring); return;
       case Page::Ring:
         if(module(slot_).type=="lights" && size()==1){
+          if(ringState_==RingState::Browsing){ringState_=RingState::Active;return;}
           // Until the action is visible, a tap cannot open the list or
           // toggle the lamp. A state change also invalidates a stale tap.
           if(lightShown_ && lightShown_==directLight() && emit(item(0),"light.toggle"))
             cue_.confirm();
-        }else if(!settled_ && module(slot_).type=="climate" && size()==1 &&
+        }else if(ringState_!=RingState::Active && module(slot_).type=="climate" && size()==1 &&
                  item(0).icon!="fire" && ready(item(0)) && item(0).state=="off" && !startMode(item(0)).empty()){
           return;
         }else if(!powerShown_.empty()){
@@ -1391,21 +1435,20 @@ class UI {
         if (index_ == size()+1) { back(); return; }
         if (index_ == size()) {
           for (auto &it : module(slot_).items) if (it.state=="on") emit(it,"light.turn_off");
-        } else if(compact() && item(index_).dimmable && item(index_).state=="on"){
-          openLampControls(index_);
-        }else emit(item(index_),"light.toggle");
+        }else if(!emit(item(index_),"light.toggle"))return;
         cue_.confirm();
         return;
       case Page::Confirm:
         if(index_==1 && scheduleValid() && ready(item(scene_))){
-          if(emit(item(scene_),"scene.turn_on") && module(slot_).type=="routines" && profile_.day){
+          if(!emit(item(scene_),"scene.turn_on"))return;
+          if(module(slot_).type=="routines" && profile_.day){
             const bool morning=item(scene_).icon=="morning";
             const int day=routineDay(morning);
             (morning?profile_.morningUsed:profile_.nightUsed)=day;
             if(rememberRoutine)rememberRoutine(morning,day);
           }
         }
-        finishChoice();
+        back();
         return;
       case Page::LightMenu:{
         const auto &it=item(device_);
@@ -1421,31 +1464,30 @@ class UI {
       }
       case Page::LightLevel: {
         const auto &it=item(device_);
-        if(int(draft_)!=it.brightness)emit(it,"light.turn_on",decimal(draft_,0));
-        finishChoice();
+        if(int(draft_)!=it.brightness && !emit(it,"light.turn_on",decimal(draft_,0)))return;
+        back();
         return;
       }
       case Page::LightWhite: {
         const auto &it=item(device_);
-        if(int(draft_)!=it.kelvin)emit(it,"light.turn_on",decimal(draft_,0));
-        finishChoice();
+        if(int(draft_)!=it.kelvin && !emit(it,"light.turn_on",decimal(draft_,0)))return;
+        back();
         return;
       }
       case Page::LightColor:
-        if(index_<actions())emit(item(device_),"light.turn_on",Item::colors[index_]);
-        finishChoice();
+        if(index_<actions() && !emit(item(device_),"light.turn_on",Item::colors[index_]))return;
+        back();
         return;
-      case Page::Adjust: finishChoice(); return;
-      case Page::Flame:
-        applyValue();
-        finishChoice();return;
-      case Page::Target:
-        applyValue();
-        if(clockEdit_)returnToClock();else finishChoice();
+      case Page::Adjust:
+        if(saveDisplay && !saveDisplay()){refused("Not saved");return;}
+        displaySaved_=true;
+        back();return;
+      case Page::Flame: case Page::Target:
+        if(applyValue())back();
         return;
       default: break;
     }
-    if (index_ >= actions()) { finishChoice(); return; }
+    if (index_ >= actions()) { back(); return; }
     if (page_ == Page::Devices) {
       device_=index_;
       module(slot_).selected=device_;
@@ -1473,8 +1515,7 @@ class UI {
           }else startUnit();
           return;
         }
-        stopUnit(it);
-        finishChoice();
+        if(stopUnit(it))back();
       }else if(selected==Control::Mode || selected==Control::Fan){
         const bool fan=selected==Control::Fan;
         offeredModes_=fan?it.fans:runningModes(it);
@@ -1485,19 +1526,20 @@ class UI {
     } else if(page_==Page::Preset || page_==Page::Swing){
       const auto &it=item(device_);
       const bool preset=page_==Page::Preset;
-      if(offeredModes_[index_]!=(preset?it.preset:it.swing))
-        emit(it,preset?"climate.set_preset_mode":"climate.set_swing_mode",offeredModes_[index_]);
-      finishChoice();
+      if(offeredModes_[index_]!=(preset?it.preset:it.swing) &&
+         !emit(it,preset?"climate.set_preset_mode":"climate.set_swing_mode",offeredModes_[index_]))return;
+      back();
     } else if (page_ == Page::Mode || page_==Page::Fan) {
       const auto &it=item(device_);
       const bool fan=page_==Page::Fan;
-      if(fan && !fanChoiceMoved_ && !contains(it.fans,it.fan)){finishChoice();return;}
+      if(fan && !fanChoiceMoved_ && !contains(it.fans,it.fan)){back();return;}
       const auto &mode=offeredModes_[index_];
       if(mode!=(fan?it.fan:it.icon=="fire"?it.mode:it.state)){
         const bool sent=emit(it,fan?"climate.set_fan_mode":it.icon=="fire"?"select.select_option":"climate.set_hvac_mode",mode);
-        if(sent && !fan && it.state=="off" && mode!="off"){awaitStart(mode);return;}
+        if(!sent)return;
+        if(!fan && it.state=="off" && mode!="off"){awaitStart(mode);return;}
       }
-      finishChoice();
+      back();
     } else if(page_==Page::Desk){
       deskAction(index_);
     } else if (page_ == Page::Scenes || page_==Page::Routines) {
@@ -1507,14 +1549,14 @@ class UI {
     } else if (page_ == Page::Settings) {
       if(settingId(index_)==5){
         profile_.flip=!profile_.flip;
-        if(saveDisplay && !saveDisplay())profile_.flip=!profile_.flip;
+        if(saveDisplay && !saveDisplay()){profile_.flip=!profile_.flip;refused("Not saved");return;}
         cue_.confirm();
         dirty=true;
         return;
       }
       if(settingId(index_)==3){
         profile_.animations=!profile_.animations;
-        if(saveDisplay && !saveDisplay())profile_.animations=!profile_.animations;
+        if(saveDisplay && !saveDisplay()){profile_.animations=!profile_.animations;refused("Not saved");return;}
         cue_.confirm();
         dirty=true;
         return;

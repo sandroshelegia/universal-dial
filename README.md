@@ -46,7 +46,7 @@ For separate controls, [pin a dashboard to each dial](docs/dashboard.md#give-eac
 | [Computer](docs/mac-usb.md) | Waveshare 1.8″ with USB data | Mac playback, artwork, volume, favorites and playlists |
 | Scenes | 1–6 scenes | Select and confirm before running |
 
-Home and Settings stay available even with no devices. Hide a screen to retain its assignments, or remove it. The card also sets theme, brightness and idle timeout. Changes on the dial save when you leave the editor. The dashboard checks the revision before saving its own changes.
+Home and Settings stay available even with no devices. Hide a screen to retain its assignments, or remove it. The card also sets theme, brightness and idle timeout. Tap the center to save a display adjustment. Back or timeout restores the previous value. The dashboard checks the revision before saving its own changes.
 
 ![Home Assistant editor with three lights and a circular preview](docs/dashboard.png)
 
