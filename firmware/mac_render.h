@@ -1,5 +1,7 @@
 #pragma once
-// Included inside the shared renderer namespace.
+#include "ui_render.h"
+
+namespace ud {
 template<class Canvas>
 bool UI::Painter<Canvas>::computerDisk(int slot,const Text &title,bool browsing,bool preview){
   // Compact menus normally take the whole screen. The player still has
@@ -70,3 +72,4 @@ void UI::Painter<Canvas>::computer(){
       c.icon(mid,mid,action,px(106),white,153);
     }else c.icon(mid,mid,action,px(106),white);
   }
+} // namespace ud

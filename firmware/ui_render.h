@@ -1530,8 +1530,6 @@ void UI::paintOrbit(Canvas &canvas,int from,int direction,float progress) {
   }
 }
 
-#include "mac_render.h"
-
 template<class Canvas>
 void UI::render(Canvas &canvas,const uint16_t *previous,int previousSlot) {
   Painter<Canvas> painter{*this,canvas};
@@ -1586,3 +1584,5 @@ void UI::render(Canvas &canvas,const uint16_t *previous,int previousSlot) {
   }
 }
 } // namespace ud
+
+#include "mac_render.h"

@@ -1,4 +1,6 @@
 #pragma once
+#include "ui.h"
+
 namespace ud {
 inline bool UI::turnMac(int dir){
         if(mac.browsing && mac.count){
