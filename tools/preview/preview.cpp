@@ -240,8 +240,7 @@ EXPOSE(render) void *render(int side,double inches,double button,double gap,doub
   metrics[19]=layout.lightActionSize();
   metrics[20]=icons;
   metrics[21]=fitCount;
-  const bool summary=ui.page()==Page::Ring && v!=UnitOff && v!=LampOn && v!=LampOff;
-  const auto card=summary?layout.cardType():layout.innerType();
+  const auto card=layout.innerType();
   metrics[22]=card.title;metrics[23]=card.value;metrics[24]=card.hint;metrics[25]=card.offset;
   metrics[26]=g.radius*2;metrics[27]=g.edgeGap();metrics[28]=layout.choiceDotInset();
   metrics[29]=ud::type::em;

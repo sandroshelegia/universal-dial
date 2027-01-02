@@ -257,7 +257,6 @@ function paint(p){
 }
 function formulas(p){
   const m=p.m,n=p.side,inch=p.inch,mid=n/2,r=m[4]/2;
-  const readingFormula=(m[13]?'round('+n+'/'+inch+' × 32/326)':'round('+n+' × 11/240)')+' = '+m[8]+' px';
   const compact=m[13],lightPage=layout()==='lamps' && !compact,clock=layout()==='clock';
   const scaled=ratio=>Math.round(ratio*n);
   const result=[];
@@ -326,18 +325,12 @@ function formulas(p){
     add('Forecast row centers','33.3333% and 61.25% of '+n+' = '+scaled(1/3)+' and '+scaled(49/80)+' px');
   }else if(!hasRing()){
     add('Full screen','Positions are measured from the top left of this display.');
-  }else if(view().dataset.page!=='Ring' || ['LampOn','LampOff','UnitOff'].includes(viewName())){
-    add('Upper · middle · lower', 'round(['+(compact?'24, 34, 18] × '+n+'/240':'28, 38, 24] × '+n+'/480')+') = '+m.slice(22,25).join(' / ')+' px. Words and numbers use the same type.');
-    add('Row centers',mid+' ± '+m[25]+' → '+[mid-m[25],mid,mid+m[25]].join(' / ')+' px. Long names scroll once, then end in an ellipsis.');
-  }else if(compact){
+  }else if(compact && view().dataset.page==='Ring'){
     add('Shortcut name','10% of '+n+' = '+scaled(.1)+' px');
   }else{
-    const em=Math.min((n*.15+m[4]*3/11)/2,.3*m[4]);
-    add('Value size','Average 15% of screen width and 27.2727% of disk diameter. Limit to 30% of disk diameter. Result '+rounded(em,3)+' px before pixel rounding.');
-    add('Heading · value · hint','round([41.6667%, 100%, 36.1111%] × '+rounded(em,3)+') = '+m.slice(22,25).join(' / ')+' px before fitting.');
-    if(page()===0)add('Main ring hint',readingFormula);
-    add('Vertical offset','max(round('+r+' × 0.42), ceil('+m[23]+' × 0.75)) = '+m[25]+' px');
-    add('Row centers',mid+' − '+m[25]+', '+mid+', '+mid+' + '+m[25]+' → '+[mid-m[25],mid,mid+m[25]].join(' / ')+' px');
+    const lower=compact?m[25]:scaled(53/480);
+    add('Upper · middle · lower', 'round(['+(compact?'24, 34, 18] × '+n+'/240':'36, 56, 32] × '+n+'/480')+') = '+m.slice(22,25).join(' / ')+' px before fitting.');
+    add('Row centers',[mid-m[25],mid,mid+lower].join(' / ')+' px. Long names scroll once, then end in an ellipsis.');
   }
   add('Caption floor',(compact?'ceil('+n+'/'+inch+' × max(24/326, 33/460))':'round('+n+' × 17/480)')+' = '+m[7]+' px');
   if(p.fits.length){

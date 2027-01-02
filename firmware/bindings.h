@@ -28,7 +28,7 @@ template<class Subscribe> void bind(Profile &profile, Subscribe subscribe) {
     } else if(m.type=="lights"){
       for(auto key:{"supported_color_modes","brightness","min_color_temp_kelvin","max_color_temp_kelvin","color_temp_kelvin"})subscribe(item,key);
     } else if(m.type=="climate") {
-      for(auto key:{"temperature","temperature_unit","current_temperature","min_temp","max_temp","target_temp_step","hvac_modes",
+      for(auto key:{"temperature","temperature_unit","current_temperature","min_temp","max_temp","target_temp_step","hvac_modes","supported_features",
                     "fan_modes","fan_mode","swing_modes","swing_mode","preset_modes","preset_mode"})
         subscribe(item,key);
     } else if(m.type=="weather") {
@@ -125,14 +125,20 @@ inline std::vector<std::string> reportedOptions(std::string_view input, bool hva
 
 // Clear only live reports. Keep configured identities, remembered start
 // mode, observed weather history and explicitly cached forecasts.
-inline void invalidateReports(Item &item){
+inline void invalidateReports(Item &item,bool keepClimateCapabilities=false){
   item.state.clear();item.summary.clear();item.token.clear();
   item.bellPending=item.bellSeen=false;item.ringEpoch=item.releaseEpoch=0;
   item.temperature=item.current=item.volume=item.flame=NAN;
-  item.minimum=item.maximum=item.step=NAN;
-  item.unit.clear();item.mode.clear();item.fireStatus.clear();item.flameMax=0;
+  item.mode.clear();item.fireStatus.clear();item.flameMax=0;
   item.fan.clear();item.swing.clear();item.preset.clear();item.track.clear();
-  item.modes.clear();item.fans.clear();item.swings.clear();item.presets.clear();
+  // During an entity outage HA may retain capabilities and only send changed
+  // attributes on recovery. Explicit removals and API disconnects still clear them.
+  if(!keepClimateCapabilities){
+    item.minimum=item.maximum=item.step=NAN;
+    item.unit.clear();
+    item.nativeTurnOn=item.nativeTurnOff=false;
+    item.modes.clear();item.fans.clear();item.swings.clear();item.presets.clear();
+  }
   item.fixture.clear();item.opponent.clear();item.scoreHome.clear();item.scoreAway.clear();item.scores.clear();
   item.dimmable=item.whiteTuning=item.colorTuning=false;
   item.kelvin=item.minKelvin=item.maxKelvin=item.brightness=0;
@@ -141,8 +147,10 @@ inline void invalidateReports(Item &item){
 
 inline void report(Item &item, std::string_view key, const std::string &value) {
   if(key.empty()) {
-    if(value.empty() || value=="unavailable" || (value=="unknown" && item.entity.rfind("climate.",0)==0))
-      invalidateReports(item);
+    const bool climate=item.entity.rfind("climate.",0)==0;
+    if(climate && value=="None"){invalidateReports(item);return;}
+    if(value.empty() || value=="unavailable" || (climate && value=="unknown"))
+      invalidateReports(item,climate && !value.empty());
     if(item.icon=="bell"){
       item.bellPending|=item.bellSeen && item.state=="off" && value=="on";
       item.bellSeen=true;
@@ -177,6 +185,14 @@ inline void report(Item &item, std::string_view key, const std::string &value) {
   else if(key=="fire_max"){
     const float max=number(value);
     item.flameMax=max>=1 && max<=100?int(max):0;
+  }
+  else if(key=="supported_features"){
+    // HA ClimateEntityFeature.TURN_ON (256) and TURN_OFF (128).
+    // Reject negative, partial and malformed reports, including "None".
+    const auto flags=value.size()<=9 && value.find_first_not_of("0123456789")==value.npos
+      ? std::strtoul(value.c_str(),nullptr,10) : 0UL;
+    item.nativeTurnOn=(flags&256UL)!=0;
+    item.nativeTurnOff=(flags&128UL)!=0;
   }
   else if(key=="supported_color_modes"){
     const auto has=[&](const char *mode){return value.find(mode)!=std::string::npos;};
@@ -268,6 +284,14 @@ inline Action command(const Item &item,const std::string &name,const std::string
   if(name=="light.toggle" || name=="light.turn_off" || name=="scene.turn_on" ||
      name=="media_player.media_play_pause" || name=="media_player.media_next_track" ||
      name=="media_player.media_previous_track")return {name,item.entity,"",""};
+  if(name=="light.turn_on" && value.empty() && item.state=="off")
+    return {name,item.entity,"",""};
+  if(name.rfind("climate.",0)==0 && (item.state=="unavailable" || item.state=="unknown"))return {};
+  if(name=="climate.turn_on" && value.empty() && item.nativeTurnOn && item.state=="off")
+    return {name,item.entity,"",""};
+  if(name=="climate.turn_off" && value.empty() && item.nativeTurnOff && !item.state.empty() &&
+     item.state!="off" && item.state!="unknown" && item.state!="unavailable")
+    return {name,item.entity,"",""};
   if(name=="climate.set_hvac_mode" && std::find(item.modes.begin(),item.modes.end(),value)!=item.modes.end())
     return {name,item.entity,"hvac_mode",value};
   if(name=="climate.set_fan_mode" && std::find(item.fans.begin(),item.fans.end(),value)!=item.fans.end())

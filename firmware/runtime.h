@@ -445,27 +445,24 @@ void tick(Display *panel,Light *backlight,Clock now) {
     }
   }
   if(usbMedia)usbMedia(ms);
+  // Read the encoder before the dwell deadline. A queued click belongs
+  // to the ring even if display work delayed this loop past the deadline.
+  const bool turningAllowed=!buttonHeld && (!contact.held || (ui.moving() && contact.blocked));
+  if(readTurn && turningAllowed)motion.capture(readTurn);
+  const bool turning=!motion.pending.empty() || (readHint && readHint());
   const bool reminder=ui.reminder();
-  ui.tick(ms,buttonHeld || contact.held);
+  ui.tick(ms,buttonHeld || contact.held || contact.pending,turning);
   if(reminder!=ui.reminder()){
     interruptMotion();
     haveFrame=false;
     contact.cancel();
     if(cancelTurn)cancelTurn();
   }
-  // After the long press consumes the tap, the encoder can move the
-  // shortcut immediately. A normal touch still owns the dial until release.
-  const bool turningAllowed=!buttonHeld && (!contact.held || (ui.moving() && contact.blocked));
-  if(readTurn && turningAllowed){
-    // The board owns raw edge decoding. Queue only completed detents and
-    // never collapse a reversal or a full lap into a net displacement.
-    motion.capture(readTurn);
-  }
   Motion::Detent next{};
   // Only a clean ring can reuse pixels. A live state change, touch,
   // reordering or a different screen always uses the full renderer.
   const bool cleanRing=haveFrame && !ui.dirty && rendered.page==UI::Page::Ring &&
-                       rendered.action!=-2 && !ui.moving() && !ui.reminder();
+                       !rendered.reordering() && !ui.moving() && !ui.reminder();
   if(turningAllowed && motion.take(next)){
     direction=next.direction;
     clickedAt=next.at;
@@ -510,7 +507,7 @@ void tick(Display *panel,Light *backlight,Clock now) {
       ui.render(canvas,reuse?sourceFrame:nullptr,rendered.slot);
       const auto destination=ui.focus();
       if(haveFrame)motion.begin(rendered,destination,direction,ms,
-                                ui.animations() && !ui.moving() && rendered.action!=-2,panelGeometry.compact,clickedAt,!motion.pending.empty());
+                                ui.animations(),panelGeometry.compact,clickedAt,!motion.pending.empty());
       if(motion.active)motion.orbitStart=motion.orbit && direction==previousHint?ui.previewOffset():0;
       rendered=destination;
       haveFrame=true;

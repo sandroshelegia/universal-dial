@@ -30,6 +30,9 @@ struct Item {
   static constexpr const char *colors[]={"red","orange","yellow","green","cyan","blue","purple","pink","white"};
   std::vector<std::string> fans, swings;
   std::string fan, swing, lastMode, initialMode;
+  // Independent of hvac_modes. A unit may support native power without
+  // advertising a particular startup mode.
+  bool nativeTurnOn=false,nativeTurnOff=false;
   unsigned targetRevision=0,reportEpoch=0;
   unsigned accent=0;
   std::string unit, track;

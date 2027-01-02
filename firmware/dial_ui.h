@@ -153,8 +153,8 @@ struct Geometry {
  }
  struct CardType { int title,value,hint,offset; };
  constexpr int lowerOffset()const{return compact?innerType().offset:fraction(53,480);}
- // Inner controls share one three-row layout. Neither a label's content
- // nor the number of devices can change the type or the row centers.
+ // The same row sizes apply before and after a shortcut opens.
+ // Fit only the affected row when a label is too wide for the disk.
  constexpr CardType innerType()const{
    if(compact)return {fraction(1,10),fraction(17,120),fraction(3,40),fraction(5,24)};
    return {fraction(36,480),fraction(56,480),fraction(32,480),fraction(55,480)};
@@ -275,7 +275,7 @@ namespace theme {
 // Set each shortcut once in sRGB. All targets quantize only after styling.
 // Two control greys. Keep the aliases for the availability and Back roles.
 constexpr unsigned inactive=0x808080,offline=inactive;
-constexpr unsigned home=0xe13e4c,heatingGroup=0xff7636,fireplaceRed=0xff3838,eco=0x54da76;
+constexpr unsigned home=0xe13e4c,fireplaceRed=0xff3838,eco=0x54da76;
 constexpr unsigned morning=0xff91a4,night=0x50aaff,brightness=0xffce65,idle=0x8dbdff;
 constexpr unsigned settings=0xa8a8a8;
 // Inner-menu Back is neutral. A full-screen exit belongs to its screen.
@@ -362,6 +362,7 @@ struct MenuCue {
 };
 
 namespace navigation {
+constexpr unsigned singleSelectionMs=750;
 struct Hardware {
  bool hasPhysicalPress;
  constexpr bool backSelected(bool focused)const{return hasPhysicalPress&&focused;}
@@ -400,5 +401,14 @@ struct Scale {
  }
 };
 constexpr const char *powerHint(bool on){return on?"Tap to turn off":"Tap to turn on";}
+// Describe the same startup action that a center press will dispatch.
+constexpr const char *startHint(std::string_view mode){
+ if(mode=="heat")return "Tap to heat";
+ if(mode=="cool")return "Tap to cool";
+ if(mode=="auto" || mode=="heat_cool")return "Tap for Auto";
+ if(mode=="fan_only")return "Tap for fan";
+ if(mode=="dry")return "Tap to dry";
+ return powerHint(false);
+}
  }
 }

@@ -60,7 +60,7 @@ Use the [USB firmware and pairing guide](docs/mac-usb.md). Enable **Computer** i
 
 ## Adjust heating from the clock
 
-Tap the thermostat below the date to expand the temperature arc. Swipe up or right to raise the setpoint and down or left to lower it, or turn the knob. Tap to save. The clock and forecast stay visible.
+Tap the thermostat below the date to expand the temperature arc. Swipe up or right to raise the setpoint and down or left to lower it, or turn the knob. Tap the highlighted thermostat again to save. Tap anywhere else on the clock to cancel.
 
 | Thermostat shortcut | Expanded temperature dial |
 | :---: | :---: |

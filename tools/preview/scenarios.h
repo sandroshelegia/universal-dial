@@ -137,7 +137,8 @@ int selectView(ud::UI &ui,ud::Profile &p,View v,const Geometry &g,int slot,int w
   ui.wifi.join=[](const auto &,const auto &){return false;};
   ui.send=[](const ud::Item &,const std::string &,const std::string &){return true;};
   if(v==ClockMusic || v==ClockMusicCurrent || v==ClockComputer || (v>=Computer && v<=Seek))player(ui,v);
-  ui.tick(100);
+  constexpr unsigned enteredAt=100;
+  ui.tick(enteredAt);
   auto turn=[&](int n){for(int i=0;i<std::abs(n);i++)ui.turn(n>0?1:-1);};
   auto center=[&](){ui.tap(mid,mid);};
   if(v==Main){
@@ -147,18 +148,20 @@ int selectView(ud::UI &ui,ud::Profile &p,View v,const Geometry &g,int slot,int w
     if(v==ClockEdit || v==ClockRangeEdit || v==ClockReview)turn(focus);
   }else{
     ui.turn(1);turn(slot);
+    auto shortcut=[&](){
+      const auto a=2*3.141592653589793*slot/wanted;
+      ui.tap(mid+std::lround(g.orbit*std::sin(a)),mid-std::lround(g.orbit*std::cos(a)));
+    };
     if(v==Move){
       double a=2*3.141592653589793/wanted;
       ui.beginMove(mid+std::lround(g.orbit*std::sin(a)),mid-std::lround(g.orbit*std::cos(a)));
     }else if(v==UnitStart){
+      shortcut();
       ui.tick(870);
       ud::Canvas buffer(g.side,pixels);ui.render(buffer);
       center();
     }else if(v!=LampOn && v!=LampOff && v!=UnitOff){
-      if(p.modules.size()>=size_t(slot) && p.modules[slot-1].type=="desk" && !g.compact){
-        const auto a=2*3.141592653589793*slot/wanted;
-        ui.tap(mid+std::lround(g.orbit*std::sin(a)),mid-std::lround(g.orbit*std::cos(a)));
-      }else center();
+      shortcut();
       if(v>=Target && v<=Presets){turn(v-Target);center();}
       if(v==Flame || v==FireMode || v==FireTarget){turn(v==FireMode);center();}
       if(v>=LampMenu && v<=Hue){
@@ -187,7 +190,9 @@ int selectView(ud::UI &ui,ud::Profile &p,View v,const Geometry &g,int slot,int w
     }
     turn(focus);
   }
-  ui.tick(v==Cameras?2150:v==Remind?60150:950);
+  // Preview the main ring just before selection, and single devices with their hints.
+  constexpr auto selectedAt=enteredAt+dial_ui::navigation::singleSelectionMs;
+  ui.tick(v==Main?selectedAt-1:v==Cameras?2150:v==Remind?60150:selectedAt+100);
   if(v==Gate || v==GateCall || v==Cameras || v==CameraHint)previewImage(ui,ui.focus().index);
   if(v==CameraFail)ui.photoFailed=true;
   return int(ui.page());

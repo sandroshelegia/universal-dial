@@ -163,7 +163,7 @@ struct UI::Painter {
       }
       const auto symbol=ui.shortcutIcon(m);
       if(symbol=="fire" || (m.group=="Heating" && std::any_of(m.items.begin(),m.items.end(),[](const Item &i){return i.icon=="fire";})))return ink::fireplaceRed;
-      return symbol=="radiator" || m.group=="Heating" ? ink::heatingGroup : ink::climate;
+      return symbol=="radiator" || m.group=="Heating" ? ink::heat : ink::climate;
     }
     if (m.type=="weather") return ink::weather;
     if (m.type=="media") return ink::media;
@@ -268,14 +268,17 @@ struct UI::Painter {
   }
   Text climateSymbol()const{
     const auto page=ui.page_;
-    if(page!=Page::Climate && page!=Page::Mode && page!=Page::Fan && page!=Page::Devices)return {};
+    if(page!=Page::Climate && page!=Page::Mode && page!=Page::Fan)return {};
     const auto index=ui.focusedIndex();
     if(!ui.editorValid() || ui.isBack(index))return {};
-    if(page==Page::Devices)return {};
     const auto &it=ui.item(ui.device_);
     const auto control=page==Page::Climate?ui.control(index):Control::None;
     if(control==Control::Mode && it.icon=="fire" && it.mode=="eco" && it.state=="on")return {};
-    if(control==Control::Power)return it.state=="off" && it.icon!="fire"?modeSymbol(UI::startMode(it)):"power";
+    if(control==Control::Power){
+      const auto mode=it.state=="off" && it.icon!="fire"?UI::startMode(it):Text{};
+      return mode.empty()?"power":modeSymbol(mode);
+    }
+    if(control==Control::Mode && it.state=="off")return {};
     if(page==Page::Fan || control==Control::Fan){
       const auto &speed=page==Page::Fan?it.fans[index]:it.fan;
         return fanSymbol(speed);
@@ -303,23 +306,21 @@ struct UI::Painter {
     if(mode=="eco")return "leaf";
     return {};
   }
-  // A group may summarize a unit only when it is the sole running one.
-  // Keep the last selection for navigation, never as a substitute reading.
-  int runningUnits(const Module &m,const Item *&unit)const{
-    int count=0;
-    for(const auto &it:m.items){
-      if(!ui.ready(it) || it.state=="off" || it.state=="standby")continue;
-      unit=&it;
-      ++count;
-    }
-    return count;
+  int runningUnits(const Module &m)const{
+    return std::count_if(m.items.begin(),m.items.end(),[&](const Item &it){
+      return ui.ready(it) && it.state!="off" && it.state!="standby";
+    });
   }
   const Item *runningThermostat()const{
+    if(ui.page_==Page::Devices && !ui.isBack(ui.focusedIndex())){
+      const auto &unit=ui.item(ui.focusedIndex());
+      if(unit.icon!="fire" && ui.adjustable(unit))return &unit;
+    }
     if(ui.moving() || ui.page_!=Page::Ring)return nullptr;
     const auto &m=ui.module(ui.slot_);
-    const Item *unit=nullptr;
-    if(m.type!="climate" || runningUnits(m,unit)!=1 || !ui.adjustable(*unit))return nullptr;
-    return unit;
+    if(m.type!="climate" || m.items.size()!=1 || m.items.front().state=="standby" ||
+       !ui.adjustable(m.items.front()))return nullptr;
+    return &m.items.front();
   }
   // Return a pixel offset for one pass, or -1 for the centered, clipped
   // rendering. Keep completed entries until the text or selection changes.
@@ -390,14 +391,16 @@ struct UI::Painter {
     drawText(x,y,text,size,color,limit);
   }
   void center(const Card &d) {
-    const int depth = ui.page_==Page::Ring ? 0 :
+    const bool selected=ui.singleSelected();
+    const int depth = ui.page_==Page::Ring ? int(selected) :
       ui.page_==Page::Target || ui.page_==Page::Mode || ui.page_==Page::Fan ? 3 :
       ui.page_==Page::Climate || ui.page_==Page::Adjust || ui.page_==Page::Confirm ? 2 : 1;
     // Menu outlines follow the home shortcut. Value arcs retain their own color.
-    const unsigned outline=depth && d.rim && d.level<0 ? accent(ui.module(ui.slot_)) : d.color;
-    ui.cue_.update(ui.now_,depth,outline,false,d.rim,d.rim || d.level>=0);
+    const bool outlined=selected || d.rim;
+    const unsigned outline=depth && outlined && d.level<0 ? accent(ui.module(ui.slot_)) : d.color;
+    ui.cue_.update(ui.now_,depth,outline,false,outlined,outlined || d.level>=0);
     unsigned rim = ui.cue_.flashing ? ink::pulse(outline) : outline;
-    disk(rim,d.rim,d.level,d.marker);
+    disk(rim,outlined,d.level,d.marker);
     const int dots=ui.choiceDots();
     if (dots>1) {
       const int active=ui.activeDot();
@@ -409,10 +412,9 @@ struct UI::Painter {
     }
     const auto &g=ui.layout();
     const bool preview=ui.page_==Page::Ring;
-    // A directly actionable light or thermostat also uses the control rows.
-    const bool inner=!preview || d.rim;
-    const auto type=inner?g.innerType():ringType();
-    const int lower=inner?g.lowerOffset():type.offset;
+    const auto type=g.innerType();
+    const int lower=g.lowerOffset();
+    const int textWidth=2*g.textRadius();
     const auto symbol=climateSymbol();
     const bool climate=ui.module(ui.slot_).type=="climate";
     const bool settings=ui.page_==Page::Settings || ui.page_==Page::Adjust;
@@ -432,12 +434,7 @@ struct UI::Painter {
       const int x=mid-(w+gap)/2;
       c.icon(x,mid-type.offset,d.color==ink::brightness?"brightness":d.color==ink::idle?"clear-night":"vibrate",icon,titleColor);
     }
-    if(!heading.empty()){
-      const bool gate=preview && ui.module(ui.slot_).type=="gate";
-      const int width=inner?2*g.textRadius():g.cardWidth(gate?dial_ui::Geometry::Line::Room:dial_ui::Geometry::Line::Heading);
-      const int size=gate?g.readingSize():type.title;
-      diskLabel(titleX,mid-type.offset,heading,size,titleColor,width);
-    }
+    if(!heading.empty())diskLabel(titleX,mid-type.offset,heading,type.title,titleColor,textWidth);
     if(!ui.moving() && ui.page_==Page::Ring && ui.module(ui.slot_).type=="settings"){
       const auto width=[](const Text &label,int size){
         return (type::Line(label).width(size)+type::em-1)/type::em;
@@ -447,16 +444,16 @@ struct UI::Painter {
         c.icon(left+iconSize/2,y,icon,iconSize,tint);
         drawText(left+iconSize+gap+w/2,y,value,size,tint,w);
       };
-      const int sun=px(45),pad=px(6);
+      const int sun=type.value,pad=px(6);
       pair(mid-(sun+pad+width(d.value,type.value))/2,mid,"brightness",d.value,type.value,sun,pad,d.color);
       const bool motor=ui.hapticAvailable && (ui.settingMask()&64);
-      const int y=mid+type.offset;
-      const int icon=motor?px(22):px(32),gap=px(motor?3:5),between=px(8);
-      const int height=type.offset+std::max(type.hint,icon)/2;
+      const int y=mid+lower;
+      const int icon=motor?px(22):type.hint,gap=px(motor?3:5),between=px(8);
+      const int height=lower+std::max(type.hint,icon)/2;
       const int chord=2*int(std::sqrt(std::max(0,r*r-height*height)))-px(12);
       const int available=chord-2*(icon+gap)-between;
       const int size=motor?std::clamp(available*type::em/type::Line("100%Medium").width(1),
-                                      g.captionFloor(),type.hint):type.title;
+                                      g.captionFloor(),type.hint):type.hint;
       constexpr const char *labels[]={"Off","Light","Medium","Strong"};
       const Text strength=labels[ui.profile_.haptics];
       const Text idle=ui.profile_.idleBrightness?d.hint:"Off";
@@ -473,11 +470,11 @@ struct UI::Painter {
       const auto &m=ui.module(ui.slot_);
       const auto &unit=ui.item(preview?0:ui.page_==Page::Devices?ui.focusedIndex():ui.device_);
       const auto key=preview?ui.shortcutIcon(m):unit.artwork.empty()?unit.icon:unit.artwork;
-      c.icon(mid,mid,key,inner?type.value:px(80),ink::offline);
+      c.icon(mid,mid,key,type.value,ink::offline);
     }else if(!mode.empty() || (!ui.moving() && preview && ui.module(ui.slot_).type=="weather" && ui.ready(ui.item(0)) && std::isfinite(ui.item(0).temperature))){
       // Center the mode or weather symbol and reading as one group.
       const auto sky=dial_ui::sky::lookup(ui.item(0).state);
-      const int icon=px(50),gap=px(6);
+      const int icon=type.value,gap=px(6);
       const int maxWidth=g.cardWidth(dial_ui::Geometry::Line::Value)-icon-gap;
       const type::Line line(d.value);
       const int size=std::min(type.value,maxWidth*type::em/std::max(1,line.width(1)));
@@ -487,36 +484,17 @@ struct UI::Painter {
       else c.icon(left+icon/2,mid,mode,icon,valueColor);
       drawText(left+icon+gap+w/2,mid,d.value,size,mode.empty()?white:valueColor,maxWidth);
     }else if(!ui.moving() && preview && (ui.module(ui.slot_).type=="gate" || ui.module(ui.slot_).type=="cameras") && d.color!=ink::offline){
-      c.icon(mid,mid,ui.module(ui.slot_).type=="gate"?"door":"cameras",px(80),d.color);
-    }else if(!symbol.empty())c.icon(mid,mid,symbol,inner?type.value:px(80),valueColor);
-    else if(inner && !d.value.empty()){
-      diskLabel(mid,mid,d.value,type.value,valueColor,2*g.textRadius());
-    }else if(!d.value.empty()){
-      const int width=g.cardWidth(dial_ui::Geometry::Line::Value);
-      // Keep large digits and the clock at their established sizes.
-      const bool reading=d.value.find_first_of("0123456789")==0 || d.value[0]=='-';
-      const bool word=!reading && type::Line(d.value).width(type.value)>type::em*width;
-      const int size=word?type::wordSize(g.wordSize(),width):type.value;
-      diskLabel(mid,mid,d.value,size,valueColor,word?2*g.textRadius():width);
+      c.icon(mid,mid,ui.module(ui.slot_).type=="gate"?"door":"cameras",type.value,d.color);
+    }else if(ui.lampPower(ui.focusedIndex()) && ui.editorValid()){
+      c.icon(mid,mid,"power",type.value,valueColor);
     }
-    if(preview && ui.lightShown_==2 && ui.item(0).dimmable){
-      const int y=mid+lower,half=px(17);
-      const int span=std::max(0,(type::Line(d.hint).width(type.hint)/type::em)/2+px(8)-half);
-      for(int dx=-span;dx<=span;++dx)c.circle(mid+dx,y,half,ink::charcoal);
-    }
-    // Keep the forecast on a single line below the current reading.
-    if(preview && ui.module(ui.slot_).type=="weather" && d.hint.rfind("L ",0)==0){
-      diskLabel(mid,mid+lower,d.hint,type.hint,muted,2*g.textRadius());
-      return;
-    }
+    else if(!symbol.empty())c.icon(mid,mid,symbol,type.value,valueColor);
+    else if(!d.value.empty())diskLabel(mid,mid,d.value,type.value,valueColor,textWidth);
     if(thermostat && std::isfinite(thermostat->current)){
-      diskLabel(mid,mid+lower,"Room "+temperature(*thermostat,thermostat->current),type.hint,muted,2*g.textRadius());
-      return;
-    }
-    if (!d.hint.empty()){
-      const bool command=climate && d.hint.rfind("Tap ",0)==0;
-      diskLabel(mid,mid+lower,d.hint,type.hint,inner || command?white:muted,
-            inner?2*g.textRadius():g.cardWidth(ui.module(ui.slot_).type=="weather"?dial_ui::Geometry::Line::Value:dial_ui::Geometry::Line::Caption));
+      diskLabel(mid,mid+lower,"Room "+temperature(*thermostat,thermostat->current),type.hint,muted,textWidth);
+    }else if(!d.hint.empty()){
+      const bool command=ui.moving() || (climate && d.hint.rfind("Tap ",0)==0);
+      diskLabel(mid,mid+lower,d.hint,type.hint,!preview || command || !ui.shownRingPower_.empty()?white:muted,textWidth);
     }
   }
 
@@ -572,13 +550,11 @@ struct UI::Painter {
     const auto target=editing?UI::ClockTarget{ui.slot_,ui.device_}:ui.clockTarget();
     const int routine=editing?-1:ui.clockRoutine();
     const int offset=ui.orbit();
-    const bool media=editing || ui.macClock();
+    const bool media=ui.macClock();
 
     if(editing){
-      const auto &it=ui.item(ui.device_);
-      if(ui.editorValid())clockGauge(it,true);
-      tile({mid,ui.clockCancelY()},"back",ink::settings,false);
       if(!ui.editorValid()){drawText(mid,mid,"Unavailable",px(34),white,px(240));return;}
+      clockGauge(ui.item(ui.device_),true);
     }
     const auto shortcut=ui.clockShortcut();
     const bool reading=!ui.compact() && ui.profile_.clockShortcut.rfind("sensor.",0)==0 && !ui.profile_.clockReading.empty();
@@ -596,12 +572,12 @@ struct UI::Painter {
     const auto &room=readings.room;
     const bool outsideReady=readings.outsideReady;
     const bool range=readings.range();
-    auto rows=ui.layout().clockLayout(ui.macClock(),range && !editing);
+    auto rows=ui.layout().clockLayout(media,range && !editing);
     if(editing)rows.rangeSize=px(26);
     const int clockDetail=rows.detail, timeSize=rows.time, clockY=rows.center, readingY=rows.readings;
     if(weather>0){
       const auto &it=ui.module(weather).items.front();
-      const auto w=ui.placeWeather(it,readings,rows,media);
+      const auto w=ui.placeWeather(it,readings,rows,media || editing);
       if(outsideReady){
         const auto sky=dial_ui::sky::lookup(it.state);
         if(!room.empty()){
@@ -900,17 +876,16 @@ struct UI::Painter {
     if (m.type=="settings") return {"Settings",percent(ui.profile_.brightness),
                                      percent(ui.profile_.idleBrightness),color};
     if (color==ink::offline){
-      const auto name=m.type=="climate" && m.items.size()==1?m.items.front().name:shortcutName(m);
+      const auto name=(m.type=="climate" || m.type=="lights") && m.items.size()==1?m.items.front().name:shortcutName(m);
       return {name,"--",offline(),color};
     }
     if (m.type=="lights") {
       int n=lit(m);
-      if(m.items.size()==1 && !ui.directLight())
-        return {m.items[0].name,pretty(m.items[0].state),"",ink::lightAccent(n,color),false};
-      if(ui.directLight()){
-        const auto &lamp=m.items.front();
-        const Text hint=n && lamp.dimmable?percent(lamp.brightness)+" · Adjust":dial_ui::climate::powerHint(n>0);
-        return {lamp.name,n?"On":"Off",hint,lampColor(lamp),true};
+      if(m.items.size()==1){
+        const auto &it=m.items.front();
+        const auto hint=ui.ringPending_?"Please wait":
+          ui.singleSelected()?dial_ui::climate::powerHint(it.state=="on"):"";
+        return {it.name,pretty(it.state),hint,ink::lightAccent(n,color),false};
       }
       return {shortcutName(m),std::to_string(n),n==1?"Light On":"Lights On",ink::lightAccent(n,color),false};
     }
@@ -920,12 +895,9 @@ struct UI::Painter {
     if(m.type=="scores" || m.type=="routines")
       return {shortcutName(m),std::to_string(m.items.size()),"Tap to view",color};
     if (m.type=="scenes") return {shortcutName(m),std::to_string(m.items.size()),"Tap to choose",color};
-    const Item *unit=&m.items.front();
-    if(m.type=="climate" && m.items.size()>1){
-      const int count=runningUnits(m,unit);
-      if(count!=1)return {shortcutName(m),std::to_string(count),"Running",color};
-    }
-    const auto &it=*unit;
+    if(m.type=="climate" && m.items.size()>1)
+      return {shortcutName(m),std::to_string(runningUnits(m)),"Running",color};
+    const auto &it=m.items.front();
     if (m.type=="weather"){
       Text range=pretty(it.state);
       const auto today=it.range(ui.profile_.day);
@@ -935,27 +907,29 @@ struct UI::Painter {
     }
     if(m.type=="mac")return {"Computer",ui.mac.source?"Music":"Now Playing",ui.mac.tracks[ui.mac.source].title,color};
     if (m.type=="media") return {it.name,pretty(it.state),it.track.empty()?"Tap to open":it.track,color};
-    const auto &name=it.icon=="ac" || m.items.size()>1 || m.label.empty()?it.name:m.label;
-    const auto start=ui.directPower();
-    if(!start.empty() && &m==&ui.module(ui.slot_))
-      return {it.name,pretty(start),"Tap to turn on",modeColor(start),true};
-    if(m.items.size()==1 && ui.ready(it) && it.state=="off" && it.icon!="fire" && UI::startMode(it).empty())
-      return {it.name,"Off","Choose mode",ink::settings,false};
     auto card=deviceCard(it,false);
-    card.title=name;
-
+    if(m.items.size()==1 && !m.label.empty() && it.icon=="fire")
+      card.title=m.label;
     return card;
   }
 
   Card deviceCard(const Item &it,bool rim) {
     if (!ui.ready(it)) return {it.name,"--",offline(),ink::offline,rim};
+    if(it.state=="off" && it.icon!="fire"){
+      if(!rim && !ui.singleSelected())return {it.name,"Off","",ink::settings,false};
+      const auto mode=rim?ui.deviceStart(it):ui.shownRingPower_;
+      const auto hint=mode.empty()?(UI::runningModes(it).empty()?"Waiting for HA":"Choose mode")
+                                  :dial_ui::climate::startHint(mode);
+      return {it.name,"Off",hint,ink::settings,rim};
+    }
+    const auto hint=rim || ui.singleSelected()?"Tap to open":"";
     if(it.icon=="fire"){
       const auto value=it.state!="on"?pretty(it.state):ui.adjustable(it)?targetText(it,UI::setpoint(it)):
         it.mode=="manual" && std::isfinite(it.flame)?"Flame "+decimal(it.flame,0):pretty(it.mode);
-      return {it.name,value,"Tap to open",it.state=="on"?modeColor(it.mode):ink::settings,rim};
+      return {it.name,value,hint,it.state=="on"?modeColor(it.mode):ink::settings,rim};
     }
     return {it.name,ui.adjustable(it)?targetText(it,UI::setpoint(it)):pretty(it.state),
-            "Tap to open",modeColor(it.state),rim};
+            hint,modeColor(it.state),rim};
   }
   Card climateCard(int index) {
     const auto &it=ui.item(ui.device_);
@@ -989,7 +963,7 @@ struct UI::Painter {
        !ui.fanChoiceMoved_ && !ui.contains(it.fans,it.fan)?"Swipe or turn":"Tap to select",0x65d690,true};
     if (ui.page_==Page::Mode && index<int(ui.offeredModes_.size())) {
       const Text &mode=ui.offeredModes_[index];
-      return {"Mode",pretty(mode),"Tap to select",modeColor(mode),true};
+      return {"Mode",pretty(mode),it.state=="off"?"Tap to turn on":"Tap to select",modeColor(mode),true};
     }
     const auto control=ui.control(index);
     if(control==Control::Fan)return {"Fan speed",pretty(it.fan),"Tap to choose",0x65d690,true};
@@ -1010,10 +984,12 @@ struct UI::Painter {
               true,edit ? it.temperatureFraction(value,ui.profile_.climateScale) : -1.f,
               it.temperatureFraction(halfDegree(it.current),ui.profile_.climateScale)};
     }
-    if(control==Control::None && it.state=="heat_cool" && !std::isfinite(it.temperature))
-      return {"Status","Range","Read only",ink::settings,true};
-    return {control==Control::Mode ? "Mode" : "Status", pretty(it.state),
-            control==Control::Mode?"Tap to set":"Read only",modeColor(it.state),true};
+    if(control==Control::Mode){
+      if(it.state=="off")return {"Mode","Choose","Tap to set",ink::settings,true};
+      return {"Mode",pretty(it.state),"Tap to set",modeColor(it.state),true};
+    }
+    const bool range=it.state=="heat_cool" && !std::isfinite(it.temperature);
+    return {it.name,range?"Range":pretty(it.state),it.modes.empty()?"Waiting for HA":"Tap to return",ink::settings,false};
   }
   void deskControls(){
     disk(ink::desk,false);
@@ -1308,14 +1284,16 @@ struct UI::Painter {
     return d;
   }
   Card card(int index) {
-    if (ui.page_==Page::Ring) return preview(ui.module(index));
+    if(ui.page_==Page::Ring)return preview(ui.module(index));
     if (ui.page_==Page::Lights) return lightCard(index);
     if (ui.actions() && ui.isBack(index)) return {"","Back","",ink::settings,true};
     if (!ui.editorValid()) return {"Changed","--","Tap to return",ink::settings,true};
     Card d;
     if(ui.lampEditor()){
       const auto &it=ui.item(ui.device_);
-      const bool white=ui.page_==Page::LightWhite || (ui.page_==Page::LightMenu && index==1 && ui.hasWhiteRange(it));
+      if(ui.lampPower(index))
+        return {it.name,"",dial_ui::climate::powerHint(it.state=="on"),lampColor(it),true};
+      const bool white=ui.page_==Page::LightWhite || (ui.page_==Page::LightMenu && ui.lampAdjustment(index)==1 && ui.hasWhiteRange(it));
       const bool edit=ui.page_!=Page::LightMenu;
       if(ui.page_==Page::LightColor){
         constexpr unsigned palette[]={0xff4747,0xff8f28,0xffda33,0x42d572,0x39d8dd,0x4d93ff,0xb285ff,0xff80b2,0xffffff};
@@ -1324,7 +1302,7 @@ struct UI::Painter {
       const unsigned active=lampColor(it);
       if(white)return {it.name,edit?decimal(ui.draft_,0)+" K":"Tone",edit?"Tap to apply":"Tap to edit",active,true,
                        edit?(ui.draft_-it.minKelvin)/(it.maxKelvin-it.minKelvin):-1.f};
-      if(!edit && index>0)return {it.name,"Color","Tap to choose",active,true};
+      if(!edit && ui.lampAdjustment(index)>0)return {it.name,"Color","Tap to choose",active,true};
       return {it.name,edit?percent(int(ui.draft_)):"Level",edit?"Tap to apply":"Tap to edit",active,true,edit?ui.draft_/100.f:-1.f};
     }
     if(ui.page_==Page::Preset || ui.page_==Page::Swing)
@@ -1343,102 +1321,8 @@ struct UI::Painter {
     return d;
   }
 
-  // The screen determines the label size. Only numeric readings and
-  // fixed choices need a measurement across the entire menu.
-  dial_ui::Geometry::CardType ringType() {
-    if(ui.page_==Page::Ring && !ui.moving() && !ui.layout().compact)return {px(34),px(70),px(26),px(55)};
-    if(ui.menuType_.value && ui.typeSlot_==ui.slot_)return ui.menuType_;
-    ui.typeSlot_=ui.slot_;
-    const auto &g=ui.layout();
-    auto t=g.cardType();
-    type::Row value{t.value,px(22),g.cardWidth(dial_ui::Geometry::Line::Value)};
-    // Fixed prompts always fit. Their size is independent of the current
-    // choice, user labels and live HA data. Keep the wider name window
-    // for the center of the disk and the narrower one for the two captions.
-    const bool climate=ui.module(ui.slot_).type=="climate" && !ui.moving();
-    const bool ring=ui.page_==Page::Ring && !ui.moving();
-    type::Row hint{ring?g.readingSize():t.hint,g.captionFloor(),g.cardWidth(climate || ring?dial_ui::Geometry::Line::Caption:dial_ui::Geometry::Line::ShortCaption)};
-    for(const char *prompt:{"Tap to turn off","Tap to turn on","Tap to open","Tap to return",
-         "Tap to choose","Tap to set","Tap to select","Tap to finish","Tap to switch","Swipe or turn",
-         "Tap to apply","Tap to review","Tap to save","Tap to edit","Tap to view","Tap to keep",
-         "Unavailable","14 Lights On"})
-      hint.include(prompt);
-    if(ring){
-      // A ring has one type scale, regardless of entry direction. The
-      // temperature and percentage share space with their own icons.
-      value.include("00:00");
-      type::Row percentRow{t.value,px(22),value.pixels-px(50)};
-      percentRow.include("100%");
-      value.preferred=percentRow.size();
-      for(const auto &m:ui.profile_.modules){
-        if(!ui.visible(m))continue;
-        if(m.type=="weather"){
-          type::Row outside{value.preferred,px(22),value.pixels-px(56)};
-          outside.include(m.items.front().unit=="°F"?"-99.5°F":"-99.5°");
-          value.preferred=outside.size();
-          if(ui.module(ui.slot_).type=="weather"){
-            hint.minimum=hint.preferred=g.readingSize();
-            hint.pixels=g.cardWidth(dial_ui::Geometry::Line::Value);
-          }
-        }else if(m.type=="media"){
-          value.include("Playing");
-          value.include("Paused");
-        }else if(m.type=="lights" && m.items.size()==1 && m.items.front().dimmable){
-          hint.include("100% · Adjust");
-        }
-      }
-    }
-    if(climate)hint.include("Choose mode");
-    t.hint=hint.size();
-    // Keep a stable baseline and size across fixed prompts. Test the
-    // actual ink band after rounding. A fixed prompt must never scroll.
-    if(!ring || ui.module(ui.slot_).type!="weather"){
-      auto fitHint=[&](const char *prompt){
-        const type::Line line(prompt);
-        while(t.hint>g.captionFloor() &&
-              line.width(t.hint)>type::em*g.textWidth(0,line.reach(t.offset,t.hint)))--t.hint;
-      };
-      for(const char *text:{"Tap to turn off","Tap to choose","Swipe or turn","Tap to switch"})fitHint(text);
-    }
-    type::Row title{t.title,2,g.cardWidth(dial_ui::Geometry::Line::Heading)};
-    if(ui.module(ui.slot_).type=="home")value.include("00:00");
-    if(ui.moving()){
-      value.minimum=px(22);
-      for(const char *name:{"Heating","Cameras","Weather","Lights","Desk","Gate","AC"})value.include(name);
-      title.include("Turn to move");
-      t.title=title.size();
-      const type::Line instruction("Turn to move");
-      while(t.title>g.captionFloor() && instruction.width(t.title)>
-            type::em*g.textWidth(0,instruction.reach(-t.offset,t.title)))--t.title;
-    }
-    if(ring){
-      for(const auto &m:ui.profile_.modules){
-        if(!ui.visible(m) || m.type!="climate")continue;
-        for(const auto &it:m.items){
-          if(!ui.ready(it))continue;
-          if(it.icon=="fire"){
-            if(m.items.size()==1){
-              value.minimum=px(22);
-              value.include("Flame "+std::to_string(std::max(10,it.flameMax)));
-              value.include("Thermostat");
-            }
-            if(it.thermostatEntity.empty())continue;
-          }
-          const float step=ui.step(it);
-          for(float endpoint:{it.minimum,it.maximum}){
-            value.include(targetText(it,endpoint));
-            if(step!=std::round(step))value.include(targetText(it,endpoint+(endpoint<0?step:-step)));
-          }
-          if(std::isfinite(it.temperature))value.include(targetText(it,UI::setpoint(it)));
-        }
-      }
-    }
-    t.value=value.size();
-    return ui.menuType_=t;
-  }
-
   unsigned screenAccent(const Card &d) const {
-    return d.level>=0 ? d.color : accent(ui.module(ui.slot_));
+    return d.level>=0 ? d.color : accent(ui.ringShortcut(ui.slot_));
   }
   void menu(const uint16_t *previous=nullptr,int previousSlot=-1) {
     if (ui.compact() && ui.page_!=Page::Ring) {
@@ -1447,25 +1331,41 @@ struct UI::Painter {
       return;
     }
     if (ui.compact()) {
-      // Only a plain label sits between the shortcuts. No preview disk.
-      const auto &current=ui.module(ui.slot_);
+      // Fit the status and action within the smaller shortcut disk.
+      const auto &current=ui.ringShortcut(ui.slot_);
       background(accent(current));
       const auto &g=ui.layout();
-      drawText(mid,mid,shortcutName(current),g.shortcutLabelSize(),white,g.shortcutLabelWidth());
+      if(ui.singleSelected()){
+        c.circle(mid,mid,g.shortcutCenter(),accent(current));
+        c.circle(mid,mid,g.shortcutCenter()-g.rimWidth(),surface);
+      }
+      if(!ui.moving() && (current.type=="lights" || current.type=="climate")){
+        auto d=preview(current);
+        if(const auto *unit=runningThermostat();unit && std::isfinite(unit->current))
+          d.hint="Room "+temperature(*unit,unit->current);
+        const int offset=g.fraction(1,10), width=g.fraction(3,10);
+        drawText(mid,mid-offset,d.title,g.fraction(1,16),white,width);
+        drawText(mid,mid,d.value,g.shortcutLabelSize(),d.color,g.shortcutLabelWidth());
+        if(!d.hint.empty()){
+          int size=g.fraction(1,16);
+          const type::Line line(d.hint);
+          while(size>1 && line.width(size)>width*type::em)--size;
+          drawText(mid,mid+offset,d.hint,size,white,width);
+        }
+      }else drawText(mid,mid,shortcutName(current),g.shortcutLabelSize(),white,g.shortcutLabelWidth());
     }
-    Card d=ui.compact()?Card{}:card(ui.page_==Page::Ring?ui.slot_:ui.focusedIndex());
+    Card d=ui.compact() || ui.moving()?Card{}:card(ui.page_==Page::Ring?ui.slot_:ui.focusedIndex());
     int count=ui.count();
     if (!ui.compact()){
       if(ui.lampEditor())c.fill(dial_ui::settings::neutralField(ui.scheme(),ui.profile_.greyLevel));
       else background(screenAccent(d));
     }
     for (int i=0;i<count;++i) {
-      const auto &m=ui.module(i);
+      const auto &m=ui.ringShortcut(i);
       bool focused=i==ui.slot_;
-      bool back=focused && (ui.page_!=Page::Ring || ui.lightShown_!=0);
-      Text symbol=back ? "back" : ui.shortcutIcon(m);
+      Text symbol=ui.shortcutBack(i) ? "back" : ui.shortcutIcon(m);
       auto point=ui.place(i,count,ui.layout().orbit);
-      if(focused && ui.moving()){
+      if(focused && ui.moving() && ui.animations()){
         const int phase=int((ui.now_-ui.moveStarted_)/50)%4;
         point.x+=phase==1?px(3):phase==3?-px(3):0;
       }
@@ -1481,7 +1381,7 @@ struct UI::Painter {
       tile(point,symbol,accent(m),focused);
     }
     if(ui.moving() && !ui.compact()){
-      const auto &m=ui.module(ui.slot_);
+      const auto &m=ui.ringShortcut(ui.slot_);
       d={"Turn to move",shortcutName(m),"Tap to save",accent(m),false};
       center(d);
     }else if(ui.deskPanel() && !ui.compact())deskControls();
@@ -1501,6 +1401,29 @@ template<class Canvas>
 void UI::paintOrbit(Canvas &canvas,int from,int direction,float progress) {
   Painter<Canvas> painter{*this,canvas};
   const int total=count();
+  if(moving()){
+    // The frame already contains the destination order. Repaint just
+    // the displaced interval, walking each tile from its previous slot.
+    const int first=std::min(from,slot_),last=std::max(from,slot_);
+    const bool acrossHome=from+direction!=slot_;
+    const auto field=painter.field(painter.accent(ringShortcut(slot_)));
+    const auto orbit=layout().orbit;
+    for(int i=acrossHome?0:first;i<=last;++i){
+      const auto p=place(i,total,orbit);
+      canvas.circle(p.x,p.y,radius()+1,field);
+    }
+    auto draw=[&](int slot,float position){
+      const auto &m=ringShortcut(slot);
+      painter.tile(place(position,total,orbit),shortcutIcon(m),painter.accent(m),slot==slot_);
+    };
+    const float offset=(slot_>from?1.f:-1.f)*(1.f-progress);
+    for(int i=first;i<=last;++i)if(i!=slot_)draw(i,i+offset);
+    // The held tile crosses behind Home. Neighbors move only one slot.
+    const float held=acrossHome?direction*(2*progress-1):from+direction*progress;
+    if(held!=0)draw(slot_,held); // No colored fringe when entirely behind Home.
+    if(acrossHome)draw(0,0);
+    return;
+  }
   const auto pos=painter.ui.place(from+direction*progress,total,layout().orbit);
   const auto destination=place(slot_,total,layout().orbit);
   // The goal already has a highlighted button and black glyph. Clear
@@ -1523,7 +1446,7 @@ void UI::paintOrbit(Canvas &canvas,int from,int direction,float progress) {
     // intersected by the moving disk need to be painted again.
     if(i!=slot_ && !near(point.x,point.y,pos.x,pos.y,2*radius()))continue;
     const auto &m=module(i);
-    const auto key=shortcutIcon(m);
+    const auto key=shortcutBack(i) ? "back" : shortcutIcon(m);
     const bool foreground=near(point.x,point.y,pos.x,pos.y,radius());
     painter.tileIcon(point,key,layout().iconSize(key=="home"),
                      foreground?color:painter.accent(m),foreground);
@@ -1556,9 +1479,9 @@ void UI::render(Canvas &canvas,const uint16_t *previous,int previousSlot) {
     return;
   }
   if (actions()>0) index_ = std::min(index_, choices()-1);
-  if(page_==Page::Climate)shownControl_=control(focusedIndex());
-  powerShown_=directPower();
-  lightShown_=directLight();
+  syncRingSelection();
+  if(climateChoice())shownControl_=controlFocus();
+  shownLampPower_=lampPower(index_) && editorValid()?lampAction(item(device_)):-1;
   controlChanged_=false;
   if(onLightRing())painter.lights();
   else switch (page_) {

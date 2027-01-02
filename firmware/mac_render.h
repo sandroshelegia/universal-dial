@@ -63,13 +63,9 @@ void UI::Painter<Canvas>::computer(){
     }
     backButton();
     const auto action=(m.browsing?m.playlistPlaying():m.tracks[source].playing)?"pause":"play";
-    // Darken just the glyph's footprint. White at 60% remains legible
-    // over light, dark and same-colour covers without hiding the artwork.
-    if constexpr(std::is_base_of_v<ud::Canvas,Canvas>){
-      const int edge=std::max(1,px(3));
-      for(int dx:{-edge,0,edge})for(int dy:{-edge,0,edge})
-        c.icon(mid+dx,mid+dy,action,px(106),ink::black,180);
-      c.icon(mid,mid,action,px(106),white,153);
-    }else c.icon(mid,mid,action,px(106),white);
+    // Blend the source color directly over the artwork at 60% opacity.
+    if constexpr(std::is_base_of_v<ud::Canvas,Canvas>)
+      c.icon(mid,mid,action,px(106),color,153);
+    else c.icon(mid,mid,action,px(106),color);
   }
 } // namespace ud

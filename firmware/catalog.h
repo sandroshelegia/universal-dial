@@ -26,7 +26,7 @@ inline constexpr Spec specs[] = {
 namespace dial_ui::theme {
 inline constexpr unsigned lights=0xffc107;
 inline constexpr unsigned climate=0x2196f3;
-inline constexpr unsigned weather=0xff9800;
+inline constexpr unsigned weather=0xff9815;
 inline constexpr unsigned media=0xff405e;
 inline constexpr unsigned mac=0xcf5070;
 inline constexpr unsigned scenes=0xa870ed;

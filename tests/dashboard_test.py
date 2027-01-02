@@ -115,26 +115,26 @@ def run(browser):
     assert page.locator('.face svg[data-icon="ac"]').count() == 1
     tile = page.locator('.face .tile svg[data-icon="partlycloudy"]')
     fills = lambda svg: svg.locator("path").evaluate_all("paths=>paths.map(p=>p.getAttribute('fill'))")
-    assert fills(tile)==["#ff9800", "#f9f9f9"], fills(tile)
+    assert fills(tile)==["#ff9815", "#f9f9f9"], fills(tile)
     click("Weather")
     assert fills(tile)==["#f9f9f9","currentColor","currentColor"], fills(tile)
     weather = page.locator('.core .condition svg')
     assert weather.get_attribute("data-icon") == "partlycloudy"
-    for state, icon in [("sunny","sunny"), ("clear-night","clear-night"), ("lightning","lightning"), ("lightning-rainy","lightning-rainy"), ("unavailable","unknown"), ("partly-cloudy","partlycloudy")]:
+    for state, icon in [("sunny","sunny"), ("exceptional","exceptional"), ("clear-night","clear-night"), ("lightning","lightning"), ("lightning-rainy","lightning-rainy"), ("unavailable","unknown"), ("partly-cloudy","partlycloudy")]:
         page.evaluate("""state => {
           const dial = document.querySelector("unified-dial");
           dial.h.states["weather.home"].state = state;
           dial.refreshStatuses();
         }""", state)
         assert weather.get_attribute("data-icon") == icon
-        if state=="sunny":
-            assert fills(weather)==["#ff9800"]
+        if state in ("sunny", "exceptional"):
+            assert fills(weather)==["#ff9815"]
         elif state=="clear-night":
             assert fills(weather)==["#81d4fa"]
         elif state=="lightning-rainy":
-            assert set(fills(weather))=={"#f9f9f9","#ff9800","#30b3ff"}
+            assert set(fills(weather))=={"#f9f9f9","#ff9815","#30b3ff"}
         elif state in ("lightning", "partly-cloudy"):
-            assert set(fills(weather))=={"#f9f9f9","#ff9800"}
+            assert set(fills(weather))=={"#f9f9f9","#ff9815"}
     click("Home")
     assert field("Home color").input_value()=="#e13e4c"
     assert not card("dirty")

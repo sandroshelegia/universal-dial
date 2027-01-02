@@ -10,7 +10,7 @@ namespace ud {
 struct Motion {
   using Page=UI::Page;
   using Focus=UI::Focus;
-  static constexpr unsigned pageMs=160, clockMs=340, maximumMs=300;
+  static constexpr unsigned pageMs=160, clockMs=340, maximumMs=300, reorderMs=240;
   unsigned frameMs=50;
   uint32_t started=0, duration=0, previousTurn=0;
   bool haveTurn=false;
@@ -58,7 +58,13 @@ struct Motion {
     // A clock thermostat edit is an in-place change, not a page slide.
     const bool clockEdit=(before.page==Page::Clock && after.page==Page::Target && after.action>=100) ||
                          (after.page==Page::Clock && before.page==Page::Target && before.action>=100);
-    if(!enabled || compact || before==after || clockEdit){stop();return false;}
+    // Picking up, saving and cancelling a shortcut are immediate. Only
+    // actual detents within the same draft move the buttons.
+    if(!enabled || compact || before==after || clockEdit ||
+       before.reordering()!=after.reordering() || (before.reordering() && !dir)){
+      stop();
+      return false;
+    }
     from=before;
     to=after;
     orbit=from.page==Page::Ring && to.page==Page::Ring && from.slot!=to.slot;
@@ -82,6 +88,7 @@ struct Motion {
     if(dir){
       if(!zoom)
         duration=haveTurn && previousDirection==dir ? std::min<uint32_t>(maximumMs,clickedAt-previousTurn) : maximumMs;
+      if(from.reordering())duration=std::min<uint32_t>(duration,reorderMs);
       if(queued)duration=std::min<uint32_t>(duration,frameMs);
     }
     // Waking the clock consumes the first detent, but its timestamp is
@@ -140,6 +147,7 @@ struct Motion {
       return;
     }
     std::memcpy(out,goal,bytes);
+    if(from.reordering())return; // The held shortcut keeps its center label.
     // Keep the rim and the new position dots stationary. Clip both source
     // cards to their own circular chords so no shortcut can bleed inside.
     const int aperture=radius-g.fraction(1,80)-1;

@@ -36,6 +36,55 @@ void verifyFrame(ud::UI &ui,int side,const std::string &path=""){
     }
   }
 }
+// Check the rendered selection at the real boundary, including a compact
+// center. A shortcut can be selected while its device is already running.
+void checkSelectionRing(int side,double inches){
+  const auto g=dial_ui::Geometry::forPanel(side,inches);
+  const int mid=side/2, radius=g.shortcutCenter();
+  for(bool light:{false,true})for(bool on:{false,true}){
+    ud::Profile profile;
+    ud::Item item;
+    item.name="Study";item.icon=light?"lamp":"ac";item.state=on?(light?"on":"heat"):"off";
+    item.modes={"heat","off"};item.temperature=21;
+    profile.modules.push_back({light?"lights":"climate",true,{item}});
+    ud::UI ui(profile,g,side!=360,{50,50});
+    ui.connected=true;
+    ui.turn(1);ui.turn(1);
+    std::vector<uint16_t> pixels(side*side);
+    ud::Canvas screen(side,pixels.data());
+    const auto color=light?dial_ui::theme::lights:on?dial_ui::theme::heat:dial_ui::theme::settings;
+    screen.fill(color);
+    const auto expected=pixels.front();
+    const auto at=[&](int offset){return pixels[mid*side+mid+offset];};
+    ui.tick(749);ui.render(screen);ui.dirty=false;
+    assert(at(radius-1)!=expected);
+    const auto focus=ui.focus();
+    const auto summary=pixels;
+    ui.tick(750);
+    assert(ui.dirty && !(ui.focus()==focus));
+    ui.render(screen);
+    ud::UI tap(profile,g,side!=360,{50,50});
+    tap.connected=true;tap.turn(1);tap.turn(1);tap.tick(749);
+    std::vector<uint16_t> tapped(side*side);
+    ud::Canvas tappedScreen(side,tapped.data());
+    tap.render(tappedScreen);assert(tapped==summary);
+    tap.tap(mid,mid);tap.render(tappedScreen);
+    assert(tapped==pixels && tap.focus()==ui.focus());
+    // The sole shortcut sits at four o'clock between Home and Settings.
+    tap.tap(mid+std::lround(g.orbit*std::sqrt(3.)/2),mid+std::lround(g.orbit/2));
+    tap.tick(2500);tap.render(tappedScreen);
+    assert(tapped==summary && tap.focus()==focus);
+    for(int sign:{-1,1}){
+      for(int d=1;d<g.rimWidth();++d)assert(at(sign*(radius-d))==expected);
+      assert(at(sign*(radius-g.rimWidth()-1))!=expected);
+      assert(at(sign*(radius+1))!=expected);
+    }
+    verifyFrame(ui,side);
+    ui.turn(1);ui.render(screen);
+    assert(ui.page()==ud::UI::Page::Ring && ui.focus().slot!=focus.slot);
+    assert(at(radius-1)!=expected);
+  }
+}
 void checkLabelMotion(int side){
   ud::Profile profile;
   ud::Item lamp;
@@ -177,6 +226,69 @@ void checkPartialTurns(){
     assert(!crow.edge(3,430002));
   }
 }
+void checkReorderMotion(int side){
+  using namespace ud;
+  Profile profile;
+  profile.theme="color";
+  Item ac,heat;
+  ac.icon="ac";heat.icon="radiator";
+  profile.modules={{"climate",true,{ac}},{"climate",true,{heat}},{"lights",true,{Item{}}},
+                   {"weather",true,{Item{}}},{"media",true,{Item{}}},{"cameras",true,{Item{}}}};
+  profile.settingsSlot=6;
+  const auto g=dial_ui::Geometry::forPanel(side,side==360?1.8:2.1);
+  const int mid=side/2,shift=std::lround(g.orbit/std::sqrt(2.));
+  UI ui(profile,g,side==480,{50,50});
+  ui.connected=true;
+  ui.turn(1);
+  const auto normal=ui.focus();
+  assert(ui.beginMove(mid-shift,mid-shift));
+  assert(ui.focus().slot==7 && ui.focus().reordering());
+  Motion motion;
+  motion.frameMs=side==360?48:76;
+  assert(!motion.begin(normal,ui.focus(),0,0,true,false,0,false));
+  std::vector<uint16_t> goal(side*side),out(side*side);
+  Canvas frame(side,goal.data()),intermediate(side,out.data());
+  ui.render(frame);
+  const auto original=goal;
+  unsigned now=0;
+  // Cameras crosses Home, passes AC, then reverses both moves.
+  for(int dir:{1,1,-1,-1}){
+    const auto before=ui.focus();
+    const auto old=goal;
+    ui.turn(dir);
+    ui.render(frame);
+    const auto after=ui.focus();
+    now+=500;
+    assert(motion.begin(before,after,dir,now,true,false,now,false));
+    assert(motion.orbit && motion.duration==Motion::reorderMs);
+    for(float t:{.25f,.5f,.75f}){
+      motion.compose(g,old.data(),goal.data(),out.data(),t);
+      ui.paintOrbit(intermediate,before.slot,dir,motion.orbitProgress(t));
+      assert(out!=goal && out!=old);
+      for(int y=0;y<side;++y)for(int x=0;x<side;++x){
+        const int dx=x-mid,dy=y-mid,homeY=dy+std::lround(g.orbit);
+        const int pos=y*side+x;
+        if(dx*dx+dy*dy<=g.disk*g.disk)
+          assert(out[pos]==goal[pos] && goal[pos]==original[pos]);
+        const float homeRadius=t==.5f?g.radius+1:g.radius-1;
+        if(dx*dx+homeY*homeY<homeRadius*homeRadius)assert(out[pos]==goal[pos]);
+      }
+    }
+    motion.compose(g,old.data(),goal.data(),out.data(),1);
+    assert(out==goal);
+    motion.stop();
+  }
+  assert(goal==original);
+  const auto held=ui.focus();
+  ui.turn(1);
+  const auto moved=ui.focus();
+  assert(!motion.begin(held,moved,1,now,false,false,now,false));
+  assert(!motion.begin(held,moved,1,now,true,true,now,false));
+  assert(!motion.begin(held,moved,1,now,true,false,now,true));
+  ui.endMove(false);
+  assert(!motion.begin(moved,ui.focus(),0,now,true,false,now,false));
+}
+
 void checkMovingButton(int side){
   using namespace ud;
   Profile profile;
@@ -265,6 +377,7 @@ void checkFontFit(){
 }
 void checkArtwork() {
   using namespace dial_ui;
+  static_assert(theme::heat==0xff6f22 && theme::weather==0xff9815 && theme::lights==0xffc107);
   std::set<int> masters;
   for(const auto &c:sky::conditions) {
     assert(std::string_view(sky::lookup(c.icon).icon)==c.icon);
@@ -305,17 +418,23 @@ void checkArtwork() {
       return std::find(raw.begin(),raw.end(),uint16_t((rgb<<8)|(rgb>>8)))!=raw.end();
     };
     tile.icon(em/2,em/2,"weather",em,theme::weather);
-    assert(contains(0xff9800) && contains(0xf9f9f9));
+    assert(contains(theme::weather) && contains(0xf9f9f9));
     const auto shortcut=raw;
     tile.fill(0);
     tile.weatherIcon(em/2,em/2,"partlycloudy",em,0);
     assert(raw==shortcut);
     tile.fill(theme::weather);
     tile.icon(em/2,em/2,"weather-focus",em,0);
-    assert(contains(0) && contains(0xf9f9f9) && contains(0xff9800));
+    assert(contains(0) && contains(0xf9f9f9) && contains(theme::weather));
+    for(auto key:{"sunny","lightning","lightning-rainy","exceptional"}){
+      tile.fill(0);
+      tile.weatherIcon(em/2,em/2,key,em,0);
+      assert(contains(theme::weather));
+    }
+    assert(sky::lookup("sunny").color==theme::weather);
     tile.fill(0);
-    tile.weatherIcon(em/2,em/2,"sunny",em,0);
-    assert(contains(theme::weather) && sky::lookup("sunny").color==theme::weather);
+    tile.icon(em/2,em/2,"lights",em,theme::lights);
+    assert(contains(theme::lights) && !contains(theme::weather));
     tile.fill(0);
     tile.weatherIcon(em/2,em/2,"clear-night",em,0);
     assert(contains(0x81d4fa) && sky::lookup("clear-night").color==0x81d4fa);
@@ -479,11 +598,6 @@ void checkPlayerDisk(int side){
     assert(frame!=noCover);
     for(int i=0;i<side*side;++i)if(!mask[i])assert(frame[i]==noCover[i]);
     verifyFrame(ui,side);
-    // A fully covered white glyph on black must keep 60% of each channel.
-    c.fill(0);
-    c.icon(mid,mid,playing?"pause":"play",g.fraction(106,480),0xffffff,153);
-    constexpr uint16_t expected=(19<<11)|(38<<5)|19;
-    assert(std::find(frame.begin(),frame.end(),uint16_t((expected<<8)|(expected>>8)))!=frame.end());
   }
   m.host=0;
   ui.render(c);
@@ -502,6 +616,26 @@ void checkPlayerDisk(int side){
   m.browsing=true;ui.render(c);
   assert(frame!=song);
   for(int i=0;i<side*side;++i)if(mask[i])assert(frame[i]==song[i]);
+
+  // A single translucent glyph must leave the artwork around its edges intact.
+  m.browsing=false;
+  m.covers[0]=m.covers[1];
+  std::fill(art.begin()+art.size()/2,art.end(),0);
+  std::vector<uint16_t> reference(side*side);
+  Canvas expected(side,reference.data());
+  const int size=g.fraction(106,480);
+  for(int source:{0,1})for(bool playing:{false,true}){
+    m.source=source;
+    m.tracks[source].title[0]=0;
+    m.tracks[source].playing=playing;
+    ui.render(c);
+    expected.cover(art.data(),Media::side,radius,false);
+    const auto color=source?dial_ui::theme::media:dial_ui::theme::mac;
+    expected.icon(mid,mid,playing?"pause":"play",size,color,153);
+    for(int y=mid-size/2;y<mid-size/2+size;++y)
+      for(int x=mid-size/2;x<mid-size/2+size;++x)
+        assert(frame[y*side+x]==reference[y*side+x]);
+  }
 }
 int main(int argc,char **argv) {
   for(int side:{480,360,240})checkPlayerDisk(side);
@@ -532,6 +666,9 @@ int main(int argc,char **argv) {
   checkFontFit();
   checkCoverage(360);checkCoverage(480);
   checkMovingButton(360);checkMovingButton(480);
+  checkReorderMotion(360);checkReorderMotion(480);
+  checkSelectionRing(240,1.28);checkSelectionRing(360,1.46);
+  checkSelectionRing(360,1.8);checkSelectionRing(480,2.1);
   checkLabelMotion(360);checkLabelMotion(480);
   for(int side:{240,360,480})checkOverflow(side);
   std::ifstream file("examples/profile.json");
@@ -542,6 +679,69 @@ int main(int argc,char **argv) {
   ud::Settings s;
   assert(s.load(ud::initial));
   assert(s.profile.clockThermostat=="auto");
+  {
+    ud::Item power;
+    power.entity="climate.test";
+    ud::Profile profile;
+    profile.modules.push_back({"climate",true,{power}});
+    int subscriptions=0;
+    ud::bind(profile,[&](ud::Item &,const char *key){
+      if(std::string_view(key)=="supported_features")++subscriptions;
+    });
+    assert(subscriptions==1);
+    ud::report(power,"","off");
+    assert(!ud::command(power,"climate.turn_on",""));
+    ud::report(power,"supported_features","425");
+    assert(power.nativeTurnOn && power.nativeTurnOff);
+    const auto start=ud::command(power,"climate.turn_on","");
+    assert(start && start.entity==power.entity && start.key.empty() && start.value.empty());
+    assert(!ud::command(power,"climate.turn_on","heat") && !ud::command(power,"climate.turn_off",""));
+    ud::report(power,"","heat");
+    assert(!ud::command(power,"climate.turn_on","") && ud::command(power,"climate.turn_off",""));
+    ud::invalidateReports(power);
+    assert(!power.nativeTurnOn && !power.nativeTurnOff);
+    for(auto bad:{"-1","None","","425x","4294967295"}){
+      ud::report(power,"supported_features","385");
+      ud::report(power,"supported_features",bad);
+      assert(!power.nativeTurnOn && !power.nativeTurnOff);
+    }
+  }
+  // HA can resume an entity with just its state and target, leaving
+  // unchanged capabilities out of the delta sent to the dial.
+  for(const char *lost:{"unavailable","unknown"}){
+    ud::Profile profile;
+    ud::Item ac;ac.entity="climate.study";ac.icon="ac";ac.initialMode="heat";
+    profile.modules.push_back({"climate",true,{ac}});
+    auto &unit=profile.modules.front().items.front();
+    ud::UI ui(profile,dial_ui::Geometry::forPanel(360,1.8),false,{50,50});
+    ui.connected=true;
+    ud::report(unit,"","off");
+    ud::report(unit,"hvac_modes","['off','auto','cool','dry','heat','fan_only']");
+    ud::report(unit,"supported_features","425");
+    ud::report(unit,"min_temp","16");ud::report(unit,"max_temp","30");
+    ud::report(unit,"target_temp_step","0.5");ud::report(unit,"temperature","22");
+    ud::report(unit,"current_temperature","24");
+    assert(ui.startableClimateCount()==1);
+    const auto epoch=unit.reportEpoch;
+    ud::report(unit,"",lost);
+    assert(unit.reportEpoch!=epoch && !std::isfinite(unit.temperature) && !std::isfinite(unit.current));
+    assert(ui.startableClimateCount()==0 && !ud::command(unit,"climate.set_hvac_mode","heat"));
+    assert(!ud::command(unit,"climate.set_temperature","22"));
+    ud::report(unit,"","off");
+    assert(ui.startableClimateCount()==1 && unit.nativeTurnOn && unit.modes.size()==6);
+    assert(ud::command(unit,"climate.set_hvac_mode","heat") && !std::isfinite(unit.current));
+    assert(unit.minimum==16 && unit.maximum==30 && unit.step==.5f);
+    ud::report(unit,"","heat");ud::report(unit,"temperature","22");
+    assert(ud::command(unit,"climate.set_temperature","22.5"));
+    ud::report(unit,"","off");ud::report(unit,"hvac_modes","None");
+    assert(unit.modes.empty() && ui.startableClimateCount()==1);
+    ud::report(unit,"supported_features","None");
+    assert(ui.startableClimateCount()==0);
+    ud::report(unit,"hvac_modes","['off','cool']");
+    assert(!ud::command(unit,"climate.set_hvac_mode","heat"));
+    ud::report(unit,"","None");
+    assert(unit.modes.empty() && !std::isfinite(unit.minimum) && unit.state.empty());
+  }
   ud::Item sampleAC;
   ud::report(sampleAC,"hvac_modes","['off','auto','cool','dry','heat','fan_only','off']");
   assert((sampleAC.modes==std::vector<std::string>{"off","auto","cool","heat","fan_only","dry"}));
@@ -909,6 +1109,12 @@ int main(int argc,char **argv) {
   assert(ud::command(lamp,"light.toggle",""));
   assert(!ud::command(lamp,"scene.turn_on",""));
   assert(!ud::command(lamp,"light.turn_on",""));
+  auto offLamp=lamp;
+  offLamp.state="off";
+  const auto startLamp=ud::command(offLamp,"light.turn_on","");
+  assert(startLamp && startLamp.entity==lamp.entity && startLamp.key.empty());
+  offLamp.state="on";
+  assert(!ud::command(offLamp,"light.turn_on",""));
   auto artwork=lamp;
   for(const char *key:{"fire","door","gate"}){
     artwork.icon=key;
@@ -1139,6 +1345,10 @@ int main(int argc,char **argv) {
       }
     };
     auto center=[&]{ui.tap(side/2,side/2);};
+    auto openSelected=[&]{
+      const double angle=2*3.141592653589793*ui.focus().slot/(boot.profile.modules.size()+2);
+      ui.tap(side/2+std::lround(layout.orbit*std::sin(angle)),side/2-std::lround(layout.orbit*std::cos(angle)));
+    };
     snap("clock"); ui.turn(1);ui.turn(1);snap("home");center();
     if(button && !compact)ui.turn(1);
     snap("lights");
@@ -1147,7 +1357,7 @@ int main(int argc,char **argv) {
       for(size_t i=0;i<items.size();++i)ui.turn(1);
       snap("all-off");ui.turn(1);snap("back");center();
       assert(ui.page()==Page::Ring);
-      ui.turn(1);snap("climate");ui.press();snap("control");
+      ui.turn(1);snap("climate");openSelected();snap("control");
       center();ui.tick(200);assert(ui.page()==Page::Target);snap("target");
       ui.press();ui.turn(1);center();ui.tick(400);assert(ui.page()==Page::Mode);snap("mode");
       ui.press();ui.press();assert(ui.page()==Page::Ring);
@@ -1157,7 +1367,7 @@ int main(int argc,char **argv) {
       ui.turn(1);ui.press();snap("settings");ui.turn(1);ui.turn(1);snap("theme");
       continue;
     }
-    ui.tap(side/2,side/2+side*2/5);ui.turn(1);center();center();
+    ui.tap(side/2,side/2+side*2/5);ui.turn(1);openSelected();center();
     ui.tick(200);snap("target");
     ui.tap(side/2,side/2-layout.orbit);
     ui.turn(1);ui.turn(1);ui.turn(1);ui.turn(1);center();snap("media");

@@ -1,10 +1,26 @@
 # Using the dial
 
-Turn once from the clock to highlight Home. Each further click moves one position. Tap a shortcut or tap the middle to open the highlighted screen. On a dial with a push switch, a press also opens the highlighted shortcut. Home and Settings stay available even with an empty profile.
+Turn once from the clock to highlight Home. Each further click moves one position. Tap an outer shortcut to open its screen or switch a single on/off light directly. Tap the center to take the action for the highlighted shortcut. A press on the knob does the same thing on supported dials. Home and Settings stay available even with an empty profile.
 
 The order of enabled modules in the [dashboard profile](contract.md) sets the order around the ring, clockwise after Home. Disabling a module keeps its items for later. The dial subscribes only to enabled modules. Saving a changed profile restarts the dial.
 
 Inner lists put **Back** last. Tap the center to confirm a choice, or press the knob where supported. Returning from a child keeps the original control or lamp selected when it is still available. A shortcut opened from the clock leads back to the clock. The outer arrow cancels an unconfirmed choice and restores any display preview. Back never runs a scene.
+
+## Main ring timing
+
+Turn to browse. A shortcut with several lights, ACs or thermostats shows the group name and the number that are on or running. The count stays visible even if just one is running. Tap the center to open the list. Waiting never opens a group.
+
+A shortcut with one device shows its name and current state. A running thermostat shows the mode and setpoint with the room temperature below when available. An off device shows **Off**.
+
+**Tap the center or pause for 750 ms** to select that device. The inner disk gains a colored outline and the shortcut becomes **Back**. Selection sends no command. The next tap or knob press acts on the selected device. Tap Back to restore the summary. It stays there until you select again or turn away and return.
+
+| Selected device | Next center tap or knob press |
+|---|---|
+| One light or Home Assistant light group | Switch it on or off and stay on the ring. |
+| One AC or thermostat that is off | Turn it on and open its controls at **Set temp** when supported. |
+| One AC or thermostat that is on | Open its controls. Choose Off there to switch it off. |
+
+Tap the outer bulb to switch a single on/off light directly or open a dimmer’s controls. If the arrow is showing, tap it first to restore the bulb. On full-size screens, a shortcut that opens a menu becomes **Back**. Returning to the ring keeps the shortcut highlighted.
 
 ## Touch navigation
 
@@ -12,7 +28,7 @@ Tap to open the main ring, then tap a shortcut directly. Swipes leave the clock,
 
 Choice dots follow the upper edge of the disk. Their centers sit 4% of the display diameter inside the edge, or 5% on compact screens. When dots appear above an open control, swipe left for the next choice and right for the previous one. Each swipe moves one position and stops at either end of the list. The path must enter the center disk and can start or finish on an outer button. Compact menus use the enlarged disk. Compact Lights shows one item at a time with dots. Tap the center to toggle the selected light. For a dimmable light that is on, tap the brightness button below to adjust it. An arrow there takes you back from the editor.
 
-In the temperature editor, swipe right or up to raise the target by one thermostat step, or left or down to lower it. Tap the center to send the temperature. Vertical swipes preview display brightness and idle time, and adjust volume immediately. A volume swipe must pass through the center control. Swiping between the transport buttons leaves the track unchanged.
+In the temperature editor, swipe right or up to raise the target by one thermostat step, or left or down to lower it. In the device menu, tap the center to save. On the clock, tap the highlighted thermostat again to save or tap anywhere else to cancel. A knob press saves on dials with a press switch and a full-size clock. Vertical swipes preview display brightness and idle time, and adjust volume immediately. A volume swipe must pass through the center control. Swiping between the transport buttons leaves the track unchanged.
 
 Taps register on release. Swiping to Run, a lamp, or All Off only moves the focus. Tap separately to activate the choice. A physical turn or press cancels an unfinished touch. The front switch on M5Stack also cancels a touch released just before the switch registers.
 
@@ -23,6 +39,8 @@ Controls return to the clock 20 seconds after your last input by default. On sup
 The main ring and clock use the configured idle delay to dim the display. An incoming gate call allows 60 seconds to answer. Wi-Fi setup allows 120 seconds of inactivity for password entry and masks a visible password after 15 seconds. Below 1.75 inches, use the character picker for network names and passwords. Turn or swipe, then tap the center to enter the character. Space has its own button. At 1.75 inches and above, the keyboard button also opens the full grid.
 
 ## Animations
+
+When you move a shortcut, Home stays at twelve o’clock and the name in the center stays put. Crossing Home slides the other shortcuts one position around the ring. One more click exchanges the held shortcut with its next neighbor. Turn back to undo each step. The slide takes up to 240 ms on displays with animations enabled.
 
 Use **Settings → Animations** or **Display → Animations** in the dashboard. The switch saves immediately. With motion on, the clock expands and contracts over 340 ms. The main ring moves in the direction of the detent, including across the wrap. The center slides with the highlight while the new background appears in the same frame. Inner choices keep their dots in place. The first turn takes up to 300 ms. Following turns use the interval between detents, capped at 300 ms. The renderer presents a complete destination for each detent even when intermediate frames are omitted. Touch or a knob press takes control and cancels unplayed turns.
 
@@ -56,15 +74,9 @@ The shared UI measures the resulting diameter using the active display width in 
 
 Icons use whole pixel sizes. Standard ring icons use 15/23 of the button diameter. On the compact ring an ordinary shortcut gets 14/23 of its button diameter. Home gets 31/46 to compensate for whitespace in its drawing. Each SVG is rasterized at the sizes a board needs. Selection changes colors and leaves the icon size unchanged.
 
-The dashboard and firmware use the same [icon drawings](../assets/icons). The default Weather shortcut has an orange sun and a white cloud on black. Selection swaps orange and black and adds a black outline around the white cloud. A custom shortcut color keeps the single-color icon. The clock and Weather screen use the current condition. The sun and lightning bolts use the same orange as the Weather shortcut. The clear-night moon is light blue. The current temperature stays white. An unavailable source removes the reading from the clock. Opening Weather then shows a neutral cloud with a question mark. A climate group containing only radiators defaults to **Heating**. Each group can have a separate label and icon. Heating uses a radiator until a fireplace is assigned, then uses a flame. AC uses the vent.
+The dashboard and firmware use the same [icon drawings](../assets/icons). The default Weather shortcut has an amber sun (`#FF9815`) and a white cloud on black. Selection swaps amber and black and adds a black outline around the white cloud. Lights use amber (`#FFC107`) for the shortcut and lit bulbs. A custom shortcut color keeps the single-color icon. The clock and Weather screen use the current condition. The sun, lightning bolts and severe weather warning use the same amber as the Weather shortcut. The clear-night moon is light blue. The current temperature stays white. An unavailable source removes the reading from the clock. Opening Weather then shows a neutral cloud with a question mark. Heat mode and radiator groups share the same orange (`#FF6F22`). A climate group containing only radiators defaults to **Heating**. Each group can have a separate label and icon. Heating uses a radiator until a fireplace is assigned, then uses a flame. AC uses the vent.
 
-All rows use Roboto. The following starting sizes apply to main ring summaries. The starting value size averages 15% of the screen width and 3/11 of the disk diameter. The title uses 5/12 of that result and the hint uses 13/36. The screen width keeps the text readable when the buttons take up more space. The disk diameter accounts for the space available to draw. The main value is capped at 30% of the disk diameter before rounding all three sizes to whole pixels.
-
-| Main ring summary | Title | Value | Hint |
-|---|---:|---:|---:|
-| 480 px screen, 264 px disk | 30 | 72 | 26 |
-| 360 px screen, 198 px disk | 23 | 54 | 20 |
-| 466 px screen, 256 px disk | 29 | 70 | 25 |
+Main ring summaries and inner controls share the Roboto sizes, positions and fitting rules below. Opening the ring keeps a short label or a central icon at the same size.
 
 The compact main ring uses a fixed center label at 10% of screen width. The space between buttons fits a word such as **Settings** or **Radiator**. Longer labels end in dots. The clock uses the full screen width.
 
@@ -83,11 +95,12 @@ The highlight ring and adjustment arc share the outside edge of the inner disk. 
 
 Browsing a numeric control shows the ordinary ring. The adjustment arc appears after entering the editor, including for fireplace flame level. Leaving the editor restores the browsing view.
 
-All inner menus share three centered rows. Each entry below gives the Roboto size followed by the Y coordinate in pixels. For a standard screen scale the 480 px sizes and the 55 px upper and 53 px lower offsets by the screen width divided by 480. Round each result to the nearest whole pixel before placing the rows around the center.
+The main ring and inner menus share three centered rows. Each entry below gives the Roboto size followed by the Y coordinate in pixels. For a standard screen scale the 480 px sizes and the 55 px upper and 53 px lower offsets by the screen width divided by 480. Round each result to the nearest whole pixel before placing the rows around the center.
 
 | Screen | Upper | Middle | Lower |
 |---|---|---|---|
 | 480 px | 36 at 185 | 56 at 240 | 32 at 293 |
+| 466 px | 35 at 180 | 54 at 233 | 31 at 284 |
 | 360 px | 27 at 139 | 42 at 180 | 24 at 220 |
 | 240 px separate control | 24 at 70 | 34 at 120 | 18 at 170 |
 
@@ -164,7 +177,8 @@ Lights accepts up to **14 lights or groups** plus **All Off** and **Back**. It t
 | Waveshare P4 1.75″ (calculated) | 89 px (up to 9) | 78 px | Picker | Picker |
 
 - Turn to browse the full circle in either direction, including across the last and first lamp. Turning alone never switches a light.
-- On the main ring, a single available light shows a toggle ring after 750 ms. Tap the center to toggle once that ring appears. Earlier taps leave the lamp and page alone. The selected shortcut becomes **Back**. Tap it to close the control while keeping the light highlighted. Tap the shortcut again to reopen the control without switching the light. Tap the brightness caption or swipe vertically across the center to open controls for a lit, dimmable lamp. Multiple lights show a count without a ring and open the light list.
+- For one light or Home Assistant light group, tap the center or pause for 750 ms to select it. Tap the center with the outline visible to switch it on or off. **Please wait** means the dial is waiting for Home Assistant to confirm the new state. For a dimmer, tap the outer bulb to open Power. When the light is on, turn to reach Level and any supported Tone and Color choices.
+- Multiple light assignments show a count and open the light list at any time. The following controls apply inside that list.
 - Tap an outer lamp to toggle it immediately. The dark center shows its name and action. Yellow means on, neutral grey means off, and a dimmer grey marks unavailable items. A filled outer button with a dark icon marks focus.
 - The power symbol just before Back is **All Off**. It sends one turn-off command per configured light currently reporting on. It ignores lights outside this module, off lights and unavailable lights.
 - The arrow at six o'clock returns to the ring. Both full-size dials start on Back and include it when turning.
@@ -180,11 +194,15 @@ Lights accepts up to **14 lights or groups** plus **All Off** and **Back**. It t
 | Scenes | Select a scene, then review its name. Confirmation opens on Cancel. Turn right to Run and confirm to activate the scene. |
 | Settings | Use the arrows in the Home Assistant editor to reorder controls on each dial. Edit brightness, idle delay or color scheme. Changes preview immediately. Tap the center to save, or use Back to restore the prior setting. Reload the dashboard before editing a profile that changed on the dial. |
 
-On a full clock, the bottom shortcut opens the last adjustable unit you used. If it becomes unavailable, the first adjustable unit takes its place. On the main ring, pause for 750 ms on a single off unit. The ring names the device and shows the mode it will start. Confirm **Tap to turn on** to resume the last supported mode, the configured startup mode or the only available mode. If several modes are possible and no preference is known, choose one first. The editor waits up to ten seconds for a usable target. A shortcut tap opens controls directly. Groups open the device list.
+On a full clock, the bottom shortcut opens the last adjustable unit you used. If it becomes unavailable, the first adjustable unit takes its place.
 
-If only one unit is running, the preview uses that unit. The active preview shows the device name, mode icon beside the setpoint, and the current temperature reported by that unit. Half-degree targets keep their decimal. Fan speed and swing are available inside the controls. The room picker puts the device icon next to the name. When a thermostat offers more than one running mode, Mode lists only the running modes. The inner disk offers a separate power action labelled “Tap to turn off” when supported. A thermostat with a single running mode uses direct power instead. The separate fireplace switch is a power control independent of its operating modes. The clock editor adjusts temperature only. The selected thermostat uses the mode color with a black icon and reading. The full-size clock stays centered. Its adjustment arc reaches the display edge and scales from 12 px at 480 px. The clock and temperature editor use the same 10–30°C scale over 280 degrees for standard residential climate devices. The ends show readings outside the scale, while the setpoint still obeys each device’s limits. The Celsius interval can be customized or set to device limits. Fahrenheit, fireplace and ranges outside the configured interval use device limits. All thermostat gauges place the room marker on the same arc as the white target. Thermostats with a 1° step or no reported step show the nearest whole setpoint and start editing there. A reported 20.5° displays as 21° without sending a command. Fractional setpoints follow the device step to hundredths of a degree, including 0.1°, 0.25° and 0.5°. Whole degrees omit the decimal. Room markers use half degrees and weather uses whole degrees. During clock adjustment the upper button becomes Back and the forecast fits on one line. Overlap changes the marker to grey without moving it. Equal rounded readings share the same center.
+For one AC or thermostat, tap the center or pause for 750 ms to select it. With several devices, open the list and turn to select one. In either view, the hint tells you how the device will start. **Tap to heat**, **Tap to cool**, **Tap for Auto**, **Tap for fan** and **Tap to dry** use the indicated mode. **Tap to turn on** lets the integration choose its default. Tapping a running device goes straight to the same controls. **Set temp** is first when available. Tap it to edit. Turning the knob before that tap browses the other controls. Back returns to the selected device in a list or to the shortcut for a single device.
 
-Use the outer arrow on a large dial or the physical press in compact mode to leave a temperature editor without sending its pending change. Live changes to the mode list or loss of availability invalidate a pending selection. A controller with no compatible reported modes or setpoint can be read-only. The generic climate module uses a single target temperature.
+The dial uses the last supported mode, the configured startup mode or the only available mode, in that order. Otherwise it asks Home Assistant to turn on the unit using its native power action if supported. If a mode must be chosen, the dial shows **Choose mode**. The dial waits up to ten seconds for a usable target after startup. Dry and fan-only modes open their available controls. Fireplace power remains a separate selection.
+
+The main ring shows a count for a group of climate devices. A single running thermostat and a running unit in the device list show the device name, mode icon beside the setpoint and current room temperature when available. Half-degree targets keep their decimal. Fan speed and swing are available inside the controls. The room picker puts the device icon next to the name. When a thermostat offers more than one running mode, Mode lists only the running modes. The inner disk offers a separate power action labelled “Tap to turn off” when supported. A thermostat with a single running mode uses direct power instead. The separate fireplace switch is a power control independent of its operating modes. The clock editor adjusts temperature only. The selected thermostat uses the mode color with a black icon and reading. The full-size clock stays centered. Its adjustment arc reaches the display edge and scales from 12 px at 480 px. The clock and temperature editor use the same 10–30°C scale over 280 degrees for standard residential climate devices. The ends show readings outside the scale, while the setpoint still obeys each device’s limits. The Celsius interval can be customized or set to device limits. Fahrenheit, fireplace and ranges outside the configured interval use device limits. All thermostat gauges place the room marker on the same arc as the white target. Thermostats with a 1° step or no reported step show the nearest whole setpoint and start editing there. A reported 20.5° displays as 21° without sending a command. Fractional setpoints follow the device step to hundredths of a degree, including 0.1°, 0.25° and 0.5°. Whole degrees omit the decimal. Room markers use half degrees and weather uses whole degrees. During clock adjustment the top shortcut is hidden and the forecast fits on one line. Overlap changes the marker to grey without moving it. Equal rounded readings share the same center.
+
+Use the outer arrow on a large dial or the physical press in compact mode to leave a temperature editor without sending its pending change. Live changes to the mode list or loss of availability invalidate a pending selection. While the dial is waiting for capabilities it shows **Waiting for HA**. If a climate device goes offline, the dial clears readings and blocks commands. It keeps previously reported modes and limits until Home Assistant updates or removes them, or the connection to Home Assistant closes. A unit with no supported actions shows its state and lets you return without sending a command. The generic climate module uses a single target temperature.
 
 ## Adapting the shared UI
 

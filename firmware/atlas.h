@@ -1567,9 +1567,9 @@ inline constexpr Glyph glyphs[]={
 };
 struct SkyLayer {const char *condition; const char *mask; unsigned color;};
 inline constexpr SkyLayer skyLayers[]={
-  {"sunny","sunny",0xff9800},
+  {"sunny","sunny",0xff9815},
   {"clear-night","clear-night",0x81d4fa},
-  {"partlycloudy","!sky-partlycloudy-0",0xff9800},
+  {"partlycloudy","!sky-partlycloudy-0",0xff9815},
   {"partlycloudy","!sky-partlycloudy-1",0xf9f9f9},
   {"cloudy","cloudy",0xf9f9f9},
   {"fog","!sky-fog-0",0xd4d4d4},
@@ -1579,9 +1579,9 @@ inline constexpr SkyLayer skyLayers[]={
   {"pouring","!sky-pouring-0",0x30b3ff},
   {"pouring","!sky-pouring-1",0xf9f9f9},
   {"lightning","!sky-lightning-0",0xf9f9f9},
-  {"lightning","!sky-lightning-1",0xff9800},
+  {"lightning","!sky-lightning-1",0xff9815},
   {"lightning-rainy","!sky-lightning-rainy-0",0xf9f9f9},
-  {"lightning-rainy","!sky-lightning-rainy-1",0xff9800},
+  {"lightning-rainy","!sky-lightning-rainy-1",0xff9815},
   {"lightning-rainy","!sky-lightning-rainy-2",0x30b3ff},
   {"hail","!sky-hail-0",0xf9f9f9},
   {"hail","!sky-hail-1",0x30b3ff},
@@ -1594,7 +1594,7 @@ inline constexpr SkyLayer skyLayers[]={
   {"windy","!sky-windy-1",0xf9f9f9},
   {"windy-variant","!sky-windy-variant-0",0xf9f9f9},
   {"windy-variant","!sky-windy-variant-1",0xd4d4d4},
-  {"exceptional","exceptional",0xff9800},
+  {"exceptional","exceptional",0xff9815},
   {"weather-focus","weather-cloud-fill",0xf9f9f9},
   {"weather-focus","weather",0x000000},
 };

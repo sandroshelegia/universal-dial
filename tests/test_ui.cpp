@@ -196,15 +196,16 @@ void groupClimateColor(int side){
     for(const auto &d:r.frame.labels)if(d.key==label){assert(d.color==color);return;}
     assert(false);
   };
-  check("Kitchen",0xffffff);check("24°",dial_ui::theme::heat);
+  check("Climate",0xffffff);check("1",dial_ui::theme::climate);
+  assert(r.frame.has("Running") && !r.frame.has("Kitchen") && !r.frame.has("24°"));
   const int size=r.frame.labels[1].size;
   assert(size>=side/9);
   r.profile.modules[1].items[0].name="WWWWWWWWWWWW";
   r.ui.contentChanged();r.render();
   assert(r.frame.labels[1].size==size);
-  assert(r.frame.has("Room 19°"));
+  assert(!r.frame.has("Room 19°"));
   r.profile.modules[1].items[1].state="cool";
-  r.ui.contentChanged();r.render();check("24°",dial_ui::theme::cool);
+  r.ui.contentChanged();r.render();check("1",dial_ui::theme::climate);
   r.profile.modules[1].items[0].state="heat";
   r.ui.contentChanged();r.render();
   assert(r.frame.has("2") && r.frame.has("Running") && !r.frame.has("24°"));
@@ -222,7 +223,7 @@ void clockSelection(){
   Rig r(360,p);
   r.profile.clockThermostat="climate.second";
   r.render();assert(r.frame.has("26°") && r.ui.clockThermostat()->entity=="climate.second");
-  r.icon("ac");r.ui.turn(1);r.center();
+  r.icon("ac");r.ui.turn(1);r.icon("ac");
   assert(r.sent.size()==1 && std::get<0>(r.sent[0])=="climate.second");
   r.profile.modules[1].items[1].state="off";
   r.render();assert(!r.frame.has("21°") && !r.ui.clockThermostat());
@@ -369,12 +370,19 @@ void clockThermostatLayout(int side){
   assert(date!=before.labels.end() && date->size==indoor->size);
   for(const auto &t:before.labels)if(t.key=="12:45")assert(t.y-indoor->y==date->y-t.y);
   assert(findText("12:45").size==(side*174+240)/480);
-  for(const auto &icon:r.frame.icons)assert(icon.key!="power");
-  r.ui.turn(1);r.ui.tick(2500);r.icon("back");
+  for(const auto &icon:r.frame.icons)assert(icon.key!="power" && icon.key!="back");
+  r.ui.turn(1);r.ui.tick(2500);r.center();
   assert(r.sent.empty() && r.ui.page()==Page::Clock);
-  r.icon("ac");assert(r.ui.page()==Page::Target);
-  r.ui.turn(1);r.center();
-  assert(r.sent.size()==1 && r.ui.page()==Page::Clock);
+  r.icon("ac");r.render();
+  assert(r.ui.page()==Page::Target && r.frame.has("21°"));
+  r.ui.turn(1);r.icon("ac");
+  assert(r.ui.page()==Page::Clock && r.sent.size()==1);
+  assert(r.sent.front()==Action("climate.bed","climate.set_temperature","21.50"));
+  if(side==480){
+    r.icon("ac");r.ui.turn(-1);r.ui.press();
+    assert(r.ui.page()==Page::Clock && r.sent.size()==2);
+    assert(r.sent.back()==Action("climate.bed","climate.set_temperature","20.50"));
+  }
   auto scheduled=build();
   scheduled.clockRoutines=true;scheduled.routinesOnRing=false;
   scheduled.minute=450;scheduled.day=2026361;
@@ -495,6 +503,22 @@ void musicClock(int side){
     checkTap(r.mid-reach,bottom,Page::Target);
     checkTap(r.mid+reach+1,bottom,Page::Ring);
     checkTap(r.mid,bottom-reach,Page::Target);
+    // While editing, the media position, weather, arc and space outside the
+    // thermostat touch area all cancel without opening another shortcut.
+    auto cancelAt=[&](int x,int y){
+      r.ui.tap(r.mid,bottom);r.ui.turn(1);r.render();
+      assert(r.ui.page()==Page::Target && r.frame.has("21.5°"));
+      for(const auto &icon:r.frame.icons)assert(icon.key!="back" && icon.key!="music");
+      r.ui.tap(x,y);
+      assert(r.ui.page()==Page::Clock && r.sent.empty());
+    };
+    cancelAt(r.mid,top);
+    cancelAt(r.mid,rows.readings);
+    cancelAt(2,r.mid);
+    cancelAt(r.mid+reach+1,bottom);
+    r.ui.tap(r.mid,bottom);r.ui.turn(1);r.ui.tap(r.mid+reach,bottom);
+    assert(r.ui.page()==Page::Clock && r.sent.size()==1);
+    r.sent.clear();
   }
   checkTap(r.mid+g.fraction(175,480),rows.readings,Page::Ring);
   checkTap(r.mid,rows.center-rows.digitHalf(),Page::Ring);
@@ -665,16 +689,18 @@ void lightControls(){
   lamp.dimmable=lamp.colorTuning=lamp.whiteTuning=true;
   lamp.minKelvin=2000;lamp.maxKelvin=6500;lamp.kelvin=3200;lamp.brightness=50;
   Rig r(360,p);
-  r.ui.turn(1);r.ui.turn(1);r.ui.tick(749);r.render();r.center();
-  assert(r.ui.page()==Page::Ring && r.sent.empty());
+  r.ui.turn(1);r.ui.turn(1);r.ui.tick(749);r.render();
+  assert(r.frame.has("On") && r.frame.labels.size()==2 && r.sent.empty());
   r.ui.tick(750);r.render();
-  r.ui.tap(r.mid,r.mid+40);r.render();
-  assert(r.frame.has("Level") && r.sent.empty());
+  assert(r.ui.page()==Page::Ring && r.frame.has("Tap to turn off"));
   r.icon("back");r.render();
+  assert(!r.frame.has("Tap to turn off") && r.sent.empty());
+  r.icon("lights");r.render();
+  assert(r.ui.page()==Page::LightMenu && r.frame.has("Tap to turn off") && r.sent.empty());
   Contact swipe;
   swipe.down(r.mid,r.mid,750);
-  swipe.move(r.mid,r.mid-80,r.mid);
-  r.ui.gesture(swipe);r.render();assert(r.frame.has("Level"));
+  swipe.move(r.mid-80,r.mid,r.mid);
+  r.ui.gesture(swipe);r.render();assert(r.frame.has("Level") && r.sent.empty());
   r.center();r.ui.turn(1);r.center();
   assert(r.sent.back()==Action(lamp.entity,"light.turn_on","55"));
   r.ui.turn(1);r.center();r.ui.turn(-1);r.center();
@@ -690,28 +716,252 @@ void lightControls(){
   group.center();assert(group.sent.empty());
 }
 
+void earlyRingTap(int side) {
+  // Holding through the deadline still selects exactly once. Only a
+  // subsequent press may carry out the action shown with the outline.
+  for(bool cross:{false,true})for(const string type:{"light","ac","radiator"}){
+    Rig r(side,build(1),side==240);
+    const bool light=type=="light";
+    auto &it=r.profile.modules[light?0:1].items.front();
+    it.state="off";
+    if(!light){it.icon=type;it.initialMode="heat";}
+    else it.dimmable=true;
+    for(int i=0;i<(light?2:3);++i)r.ui.turn(1);
+    r.ui.tick(100);r.render();
+    assert(r.ui.page()==Page::Ring && r.sent.empty());
+    assert(r.frame.has("Off") && r.frame.labels.size()==2);
+    const auto before=r.ui.focus();
+    if(cross){
+      r.ui.tick(790,true);r.render();
+      assert(before==r.ui.focus());
+    }
+    if(cross && side!=360)r.ui.press();else r.center();
+    r.ui.tick(950);r.render();
+    assert(r.ui.page()==Page::Ring && r.sent.empty());
+    assert(r.frame.icons.at(light?1:2).key=="back" && r.frame.has(light?"Tap to turn on":"Tap to heat"));
+    r.center();
+    assert(r.ui.page()==(light?Page::Ring:Page::Starting) && r.sent.size()==1);
+    assert(r.sent[0]==(light?Action(it.entity,"light.turn_on",""):Action(it.entity,"climate.set_hvac_mode","heat")));
+    r.center();assert(r.sent.size()==1);
+  }
+  // Only dimmers need a separate shortcut for adjustments.
+  for(bool on:{false,true})for(int adjustments:{0,1,2}){
+    Rig r(side,build(1),side==240);
+    auto &lamp=r.profile.modules[0].items[0];
+    lamp.state=on?"on":"off";lamp.dimmable=adjustments>0;lamp.colorTuning=adjustments>1;
+    lamp.brightness=50;
+    r.ui.turn(1);r.ui.turn(1);r.ui.tick(100);r.icon("lights");r.render();
+    if(!adjustments){
+      assert(r.ui.page()==Page::Ring && r.frame.has("Please wait"));
+      r.icon("back");r.icon("lights");r.center();
+      assert(r.sent.size()==1 && r.sent[0]==Action(lamp.entity,on?"light.turn_off":"light.turn_on",""));
+      lamp.state=on?"off":"on";r.ui.tick(1000);r.render();
+      assert(r.frame.icons.at(1).key=="lights" && !r.frame.has("Please wait"));
+      continue;
+    }
+    assert(r.ui.page()==Page::LightMenu && !r.frame.has("All Off"));
+    if(on){
+      r.ui.turn(1);r.render();assert(r.frame.has("Level"));
+      if(adjustments==2){r.ui.turn(1);r.render();assert(r.frame.has("Color"));r.ui.turn(-1);}
+      r.ui.turn(-1);r.render();
+    }
+    assert(r.frame.has(on?"Tap to turn off":"Tap to turn on") && r.sent.empty());
+    r.center();assert(r.sent.size()==1 && r.sent[0]==Action(lamp.entity,"light.toggle",""));
+  }
+  // A dimmer reporting on while an off prompt is touched changes the action.
+  Rig dimmer(side,build(1),side==240);
+  auto &lamp=dimmer.profile.modules[0].items.front();
+  lamp.dimmable=true;lamp.state="off";
+  dimmer.ui.turn(1);dimmer.ui.turn(1);dimmer.ui.tick(750);dimmer.render();
+  auto off=dimmer.ui.focus();
+  lamp.state="on";dimmer.ui.contentChanged();dimmer.render();
+  assert(!(off==dimmer.ui.focus()) && dimmer.sent.empty());
+
+  // A stale power action from the previous slot cannot follow a fast turn.
+  Rig stale(side,build(1),side==240);
+  auto &ac=stale.profile.modules[1].items[0];
+  ac.state="off";ac.initialMode="heat";
+  stale.ui.turn(1);stale.ui.turn(1);stale.ui.turn(1);
+  stale.ui.tick(749);stale.render();const auto acFocus=stale.ui.focus();
+  stale.ui.turn(-1);stale.render();
+  assert(!(acFocus==stale.ui.focus()));
+  stale.profile.modules[0].items[0].state="off";
+  stale.center();assert(stale.sent.empty());
+  stale.render();stale.center();
+  assert(stale.sent.size()==1 && stale.sent[0]==Action("light.item_0","light.turn_on",""));
+
+  Rig group(side,build(2),side==240);
+  group.profile.modules[1].items.push_back(make("Study","climate.study","ac","off"));
+  group.ui.turn(1);group.ui.turn(1);group.ui.turn(1);group.center();
+  assert(group.ui.page()==Page::Devices);
+  Rig lights(side,build(2),side==240);
+  lights.ui.turn(1);lights.ui.turn(1);lights.center();
+  assert(lights.ui.page()==Page::Lights);
+}
+
+void singleDeviceDwell(int side){
+  // An early press and the completed pause must yield the same selection.
+  // A single climate device reaches its controls after a confirmed start.
+  auto power=[](const Rig &r){
+    return std::any_of(r.frame.icons.begin(),r.frame.icons.end(),[&](const auto &i){
+      return i.key=="power" && i.x==r.mid && std::abs(i.y-r.mid)<r.mid/4;
+    });
+  };
+  for(const string type:{"light","ac","radiator"})for(bool on:{false,true}){
+    const bool light=type=="light";
+    auto p=build(1);
+    auto &it=p.modules[light?0:1].items.front();
+    it.state=!on?"off":light?"on":"heat";
+    if(light){it.dimmable=true;it.brightness=65;}
+    else if(type=="radiator"){it.icon="radiator";it.modes={"off","heat"};}
+    else it.initialMode="heat";
+    const auto slot=light?1:2;
+    Rig tap(side,p,side==240),pause(side,p,side==240),dismiss(side,p,side==240);
+    for(Rig *r:{&tap,&pause,&dismiss}){
+      for(int n=0;n<(light?2:3);++n)r->ui.turn(1);
+      r->ui.tick(749);r->render();
+      assert(r->ui.page()==Page::Ring && r->sent.empty());
+    }
+    const int em=(side*56+240)/480;
+    if(side!=240 && (light || !on)){
+      const auto &status=pause.frame.labels.at(1);
+      assert(status.key==(on?"On":"Off") && status.y==pause.mid && status.size==em);
+    }
+    const auto menu=light?Page::Ring:Page::Climate;
+    tap.center();tap.render();
+    assert(!power(pause));
+    const auto focus=pause.ui.focus();
+    const auto shortcut=pause.frame.icons.at(slot);
+    assert(shortcut.key!="back" && pause.frame.has(it.name) && !pause.frame.has("Tap to open"));
+    const auto before=pause.frame.labels;
+    if(light || !on)assert(before.size()==2 && before[1].key==(on?"On":"Off"));
+    pause.ui.tick(750);pause.render();
+    assert(pause.ui.page()==Page::Ring && !power(pause) && pause.sent.empty());
+    assert(!(focus==pause.ui.focus()) && tap.ui.focus()==pause.ui.focus() && tap.sent.empty());
+    const auto arrow=pause.frame.icons.at(slot);
+    assert(arrow.key=="back" && arrow.x==shortcut.x && arrow.y==shortcut.y && arrow.color==shortcut.color);
+    assert(!pause.ui.beginMove(arrow.x,arrow.y));
+    assert(tap.frame.icons.at(slot).key=="back");
+    dismiss.ui.tick(750);dismiss.icon("back");dismiss.ui.tick(2600);dismiss.render();
+    assert(dismiss.ui.focus()==focus && dismiss.frame.icons.at(slot).key==shortcut.key && dismiss.sent.empty());
+    assert(dismiss.frame.labels.size()==before.size());
+    dismiss.center();dismiss.render();
+    assert(dismiss.ui.focus()==pause.ui.focus() && dismiss.frame.icons.at(slot).key=="back" && dismiss.sent.empty());
+    dismiss.icon("back");dismiss.ui.turn(1);dismiss.ui.turn(-1);
+    dismiss.ui.tick(3349);dismiss.render();assert(dismiss.frame.icons.at(slot).key==shortcut.key);
+    dismiss.ui.tick(3350);dismiss.render();assert(dismiss.frame.icons.at(slot).key=="back" && dismiss.sent.empty());
+    if(light || !on){
+      const auto hint=on?"Tap to turn off":light?"Tap to turn on":"Tap to heat";
+      assert(pause.frame.has(it.name) && pause.frame.has(hint));
+      const auto &value=pause.frame.labels[1];
+      assert(value.key==before[1].key && value.size==before[1].size && value.color==before[1].color);
+      assert(value.x==before[1].x && value.y==before[1].y);
+    }else assert(!pause.frame.has("Tap to turn off"));
+    pause.ui.tick(2500);pause.render();
+    assert(pause.ui.page()==Page::Ring && !power(pause) && pause.sent.empty());
+    tap.center();tap.render();
+    if(side==360)pause.center();else pause.ui.press();
+    pause.render();
+    if(on && !light){
+      assert(tap.ui.page()==menu && pause.ui.page()==menu && tap.sent.empty() && pause.sent.empty());
+      if(side==240)tap.ui.press();else tap.icon("back");
+      tap.ui.tick(1900);tap.render();
+      assert(tap.ui.page()==Page::Ring && tap.ui.focus().slot==2 && !power(tap) && tap.sent.empty());
+      continue;
+    }
+    pause.center(); // still waiting for HA
+    const Action expected=light?Action(it.entity,on?"light.turn_off":"light.turn_on",""):Action(it.entity,"climate.set_hvac_mode","heat");
+    const auto pending=light?Page::Ring:Page::Starting;
+    assert(pause.ui.page()==pending && pause.sent.size()==1 && pause.sent[0]==expected && tap.sent==pause.sent);
+    assert(tap.ui.page()==pending);
+    auto &unit=pause.profile.modules[light?0:1].items[0];
+    unit.state=light?(on?"off":"on"):"heat";
+    ++unit.targetRevision;
+    pause.ui.contentChanged();pause.ui.tick(2700);pause.render();
+    if(light){
+      assert(!power(pause) && pause.ui.page()==Page::Ring);
+      assert(pause.frame.has(on?"Tap to turn on":"Tap to turn off"));
+      pause.center();pause.render();
+      assert(pause.sent.size()==2 && pause.sent[1]==Action(it.entity,on?"light.turn_on":"light.turn_off",""));
+      tap.ui.turn(1);tap.render();
+      assert(tap.ui.page()==Page::Ring && tap.ui.focus().slot==2 && !power(tap));
+    }else{
+      assert(pause.frame.has("Set temp") && pause.frame.has("Tap to edit"));
+      tap.ui.turn(1);tap.render();
+      assert(tap.ui.page()==Page::Starting && tap.sent.size()==1);
+    }
+    assert(pause.ui.page()==menu && pause.sent.size()==(light?2:1));
+  }
+  // Pass two single devices, reverse, then stop. Queued turns and
+  // incomplete detents at the cutoff must not land in the wrong menu.
+  Rig r(side,build(1),side==240);
+  r.profile.modules[0].items.front().state="off";
+  r.profile.modules[1].items.front().state="off";
+  r.profile.modules[1].items.front().lastMode="heat";
+  r.ui.turn(1);r.ui.turn(1);
+  r.ui.tick(740);r.ui.turn(1);
+  r.ui.tick(750);assert(r.ui.page()==Page::Ring);
+  r.ui.tick(1490,false,true);assert(r.ui.page()==Page::Ring);
+  r.ui.turn(-1);r.ui.tick(2239);r.render();assert(r.ui.page()==Page::Ring && !r.frame.has("Tap to turn on"));
+  r.ui.tick(2240);r.render();assert(r.ui.page()==Page::Ring && r.frame.has("Tap to turn on") && r.sent.empty());
+  r.icon("back");assert(r.ui.page()==Page::Ring && r.sent.empty());
+  r.icon("lights");assert(r.ui.page()==Page::Ring && r.sent.size()==1);
+  assert(r.sent.front()==Action("light.item_0","light.turn_on",""));
+
+  auto p=build(2);
+  p.modules[1].items.push_back(make("Study","climate.study","ac","off"));
+  Rig group(side,p,side==240);
+  group.ui.turn(1);
+  for(int slot=1;slot<=5;++slot){
+    group.ui.turn(1);group.ui.tick(1000*slot);group.render();
+    assert(group.ui.page()==Page::Ring && group.ui.focus().slot==slot && !power(group) && group.sent.empty());
+    assert(group.frame.icons.at(slot).key!="back");
+    if(slot==1)assert(group.frame.has("Lights") && group.frame.has("1") && group.frame.has("Light On"));
+    if(slot==2)assert(group.frame.has("Climate") && group.frame.has("1") && group.frame.has("Running"));
+  }
+  Rig lost(side,build(1),side==240);
+  lost.profile.modules[0].items.front().state="off";
+  lost.ui.turn(1);lost.ui.turn(1);lost.ui.connected=false;lost.ui.tick(750);
+  lost.ui.connected=true;lost.ui.tick(1500);lost.render();assert(lost.ui.page()==Page::Ring && !power(lost) && lost.sent.empty());
+}
+
 void singleLightBack(int side) {
   for(bool dimmable:{false,true})for(bool on:{false,true}){
     Rig r(side,build(1),side==240);
     auto &lamp=r.profile.modules[0].items.front();
     lamp.state=on?"on":"off";lamp.dimmable=dimmable;
-    r.enter("lights");r.ui.tick(750);r.render();
-    const auto arrow=r.frame.icons.at(1);
-    assert(arrow.key=="back" && !r.ui.beginMove(arrow.x,arrow.y));
-    r.ui.tap(arrow.x,arrow.y);
+    r.ui.turn(1);r.render();
+    const auto original=r.frame.icons.at(1);
+    assert(original.key=="lights");
+    r.ui.tap(original.x,original.y);r.ui.tick(750);r.render();
+    if(!dimmable){
+      assert(r.ui.page()==Page::Ring && r.ui.focus().slot==1 && r.frame.has("Please wait"));
+      assert(r.sent.size()==1 && r.sent[0]==Action(lamp.entity,on?"light.turn_off":"light.turn_on",""));
+      lamp.state=on?"off":"on";r.ui.tick(800);r.render();
+      assert(r.ui.page()==Page::Ring && r.frame.has(on?"Tap to turn on":"Tap to turn off"));
+      r.center();
+      assert(r.sent.size()==2 && r.sent[1]==Action(lamp.entity,on?"light.turn_on":"light.turn_off",""));
+      continue;
+    }
+    const auto arrow=std::find_if(r.frame.icons.begin(),r.frame.icons.end(),[](const auto &i){return i.key=="back";});
+    assert(arrow!=r.frame.icons.end() && !r.ui.beginMove(arrow->x,arrow->y));
+    r.ui.tap(arrow->x,arrow->y);
     r.ui.tick(2000);r.render();
     assert(r.ui.page()==Page::Ring && r.ui.focus().slot==1 && r.sent.empty());
-    assert(r.frame.icons.at(1).key=="lights");
-    if(on)r.center();else r.icon("lights");
+    assert(std::any_of(r.frame.icons.begin(),r.frame.icons.end(),[&](const auto &i){
+      return i.key=="lights" && i.x==original.x && i.y==original.y;
+    }));
+    r.icon("lights");
     r.render();
-    assert(r.frame.icons.at(1).key=="back" && r.sent.empty());
+    assert(r.ui.page()==Page::LightMenu && r.sent.empty());
+    assert(std::any_of(r.frame.icons.begin(),r.frame.icons.end(),[](const auto &i){return i.key=="back";}));
     r.center();
     assert(r.sent.size()==1 && r.sent[0]==Action(lamp.entity,"light.toggle",""));
   }
 }
 
 void singleLightShortcuts(int side) {
-  // Clock and inner-menu shortcuts bypass the main ring's toggle handler.
+  // The clock's existing direct brightness shortcut stays independent.
   for(bool clock:{false,true})for(const string state:{"off","on","unavailable"})for(int adjustments:{0,1,2}){
     if(clock && state=="unavailable")continue; // No clock button.
     Rig r(side,build(1));
@@ -724,21 +974,24 @@ void singleLightShortcuts(int side) {
       r.enter("settings");
       r.icon("lights");
     }
-    if(lamp.dimmable && lamp.state=="on"){
+    if(clock && lamp.dimmable && lamp.state=="on"){
       assert(r.ui.page()==(adjustments==1?Page::LightLevel:Page::LightMenu));
-      r.icon("back");
-      if(clock){assert(r.ui.page()==Page::Clock && r.sent.empty());continue;}
+      r.icon("back");assert(r.ui.page()==Page::Clock && r.sent.empty());continue;
     }
-    assert(r.ui.page()==Page::Ring && r.ui.focus().slot==1 && r.sent.empty());
-    r.render();
-    assert(!r.frame.has("All Off"));
-    // A stale tap during a state change must not toggle the light.
+    if(state=="unavailable"){
+      r.ui.tick(1000);r.render();
+      assert(r.ui.page()==Page::Ring && r.frame.has("Unavailable") && r.sent.empty());
+      continue;
+    }
+    assert(r.ui.page()==Page::LightMenu && r.ui.focus().slot==1 && r.sent.empty());
+    r.render();assert(!r.frame.has("All Off"));
     lamp.state=lamp.state=="off"?"on":"off";
-    r.center();
-    assert(r.ui.page()==Page::Ring && r.sent.empty());
+    r.center();assert(r.ui.page()==Page::LightMenu && r.sent.empty());
     r.render();r.center();
-    assert(r.ui.page()==Page::Ring && r.sent.size()==1);
+    assert(r.ui.page()==Page::LightMenu && r.sent.size()==1);
     assert(r.sent.front()==Action(lamp.entity,"light.toggle",""));
+    r.icon("back");
+    assert(r.ui.page()==(clock?Page::Clock:Page::Ring));
   }
 }
 
@@ -746,10 +999,12 @@ void lights(int side,int n) {
   Rig r(side,build(n));
   r.enter("lights"); r.render();
   if(n==1){
-    assert(r.ui.page()==Page::Ring && r.sent.empty());
-    r.center();assert(r.sent.empty());
-    r.ui.tick(750);r.render();r.center();
     assert(r.ui.page()==Page::Ring && r.sent.size()==1);
+    assert(r.sent[0]==Action("light.item_0","light.turn_off",""));
+    r.ui.tick(9999);r.render();r.center();
+    assert(r.frame.has("Please wait") && r.sent.size()==1);
+    r.ui.tick(10000);r.render();r.center();
+    assert(r.ui.page()==Page::Ring && r.sent.size()==2 && r.sent[1]==r.sent[0]);
     return;
   }
   if(dial_ui::Geometry::forPanel(side,side==480?2.1:1.8).lightMenu(n+2).compact){
@@ -848,7 +1103,7 @@ void climatePreview(int side){
   ac.current=21.3f;r.render();assert(r.frame.has("Room 21.5°"));
   ac.step=1;ac.current=21.3f;r.render();assert(r.frame.has("Room 21.5°"));
   ac.step=.5f;ac.current=24;ac.temperature=21;
-  r.center();r.render();assert(r.frame.has("Set temp") && !r.frame.has(ac.name));
+  r.icon("ac");r.render();assert(r.frame.has("Set temp") && !r.frame.has(ac.name));
   r.ui.turn(1);r.render();assert(r.frame.has("Mode") && r.frame.has("Tap to set"));
   r.ui.turn(1);r.render();assert(r.frame.has("Fan speed"));
   ac.fan.clear();r.ui.contentChanged();r.render();r.center();r.render();
@@ -886,7 +1141,7 @@ void lowSetpoint(int side){
     r.ui.turn(-1);r.ui.turn(-1);r.render();assert(r.frame.has("20°"));
     for(int i=0;i<16;++i)r.ui.turn(-1);
     r.render();assert(r.frame.has("5°"));
-    r.center();
+    if(clock)r.icon("radiator");else r.center();
     assert(r.sent.size()==1 && r.sent[0]==Action(it.entity,"climate.set_temperature","5.00"));
   }
 }
@@ -998,12 +1253,124 @@ void exitChoices(int side){
   Rig single(side,build(1));
   single.profile.modules[0].items[0]=it;
   single.ui.turn(1);single.ui.turn(1);single.ui.tick(750);single.render();
-  single.ui.tap(single.mid,single.mid+side/9);
+  single.icon("back");single.icon("lights");single.render();
+  single.ui.turn(1);single.center();
   assert(single.ui.page()==Page::LightLevel && single.sent.empty());
+  single.icon("back");assert(single.ui.page()==Page::LightMenu && single.sent.empty());
   single.icon("back");assert(single.ui.page()==Page::Ring && single.sent.empty());
   it.colorTuning=true;
   group.center();
   assert(group.ui.page()==Page::LightMenu);
+}
+void startHints(int side){
+  for(bool list:{false,true})for(const auto &[mode,label]:std::vector<std::pair<string,string>>{
+      {"heat","Tap to heat"},{"cool","Tap to cool"},{"auto","Tap for Auto"},
+      {"heat_cool","Tap for Auto"},{"fan_only","Tap for fan"},{"dry","Tap to dry"}}){
+    auto p=build(1);
+    auto &items=p.modules[1].items;
+    auto &unit=items.front();
+    unit.state="off";unit.nativeTurnOn=true;unit.lastMode=mode;
+    unit.modes={"off","heat","cool","auto","heat_cool","fan_only","dry"};
+    unit.initialMode=mode=="heat"?"cool":"heat";
+    if(list)items.push_back(make("Other","climate.other","ac","off"));
+    Rig rig(side,p,side==240);
+    for(int n=0;n<3;++n)rig.ui.turn(1);
+    if(list)rig.center();
+    else{
+      rig.ui.tick(749);rig.render();
+      assert(rig.frame.has("Off") && rig.frame.labels.size()==2);
+      rig.ui.tick(750);
+    }
+    rig.render();
+    assert(rig.frame.has("Off") && rig.frame.has(label) && rig.sent.empty());
+    rig.center();
+    assert(rig.ui.page()==Page::Starting && rig.sent.size()==1);
+    assert(rig.sent[0]==Action("climate.bed","climate.set_hvac_mode",mode));
+  }
+}
+void offClimatePower(int side){
+  // HA can report native power before it sends the HVAC mode list.
+  Rig r(side);
+  auto &ac=r.profile.modules[1].items.front();
+  ac.state="off";ac.modes.clear();ac.nativeTurnOn=true;
+  assert(r.ui.startableClimateCount()==1);
+  r.ui.turn(1);r.ui.turn(1);r.ui.turn(1);
+  r.ui.tick(749);r.render();assert(r.frame.has("Off") && r.frame.labels.size()==2);
+  r.ui.tick(750);r.render();
+  assert(r.ui.page()==Page::Ring && r.frame.has(ac.name) && r.frame.has("Tap to turn on") && r.sent.empty());
+  r.center();r.center();
+  assert(r.ui.page()==Page::Starting && r.sent.size()==1);
+  assert(r.sent[0]==Action(ac.entity,"climate.turn_on",""));
+  ac.state="cool";++ac.targetRevision;r.ui.contentChanged();r.ui.tick(950);
+  r.render();assert(r.ui.page()==Page::Climate && r.frame.has("Set temp") && r.ui.startableClimateCount()==0);
+  assert(!r.frame.has("Tap to turn off")); // No supported stop action yet.
+
+  // A grouped, off device starts from the list in one tap. A second
+  // tap while waiting cannot resend power or prematurely edit a target.
+  auto p=build();
+  auto &unit=p.modules[1].items.front();
+  unit.state="off";unit.initialMode="heat";unit.nativeTurnOn=true;
+  p.modules[1].items.push_back(make("Study","climate.study","radiator","off"));
+  Rig group(side,p);
+  group.enter("ac");group.render();
+  assert(group.ui.page()==Page::Devices && group.frame.has("Off") && group.frame.has("Tap to heat"));
+  assert(group.sent.empty() && std::none_of(group.frame.icons.begin(),group.frame.icons.end(),
+    [&](const auto &i){return i.key=="power" && i.x==group.mid && i.y==group.mid;}));
+  group.center();group.center();group.render();
+  assert(group.ui.page()==Page::Starting && group.frame.has("Starting"));
+  assert(group.sent.size()==1 && group.sent[0]==Action("climate.bed","climate.set_hvac_mode","heat"));
+  auto &started=group.profile.modules[1].items.front();
+  started.state="heat";++started.targetRevision;
+  group.ui.contentChanged();group.ui.tick(1000);group.render();
+  assert(group.ui.page()==Page::Climate && group.frame.has("Set temp") && group.frame.has("Tap to edit"));
+  group.ui.turn(1);group.render();assert(group.frame.has("Mode") && group.sent.size()==1);
+  group.icon("back");group.render();
+  assert(group.ui.page()==Page::Devices && group.ui.focus().index==0);
+  group.center();group.render();
+  assert(group.ui.page()==Page::Climate && group.frame.has("Set temp") && group.sent.size()==1);
+
+  // The second item in a mixed Heating list starts the selected radiator
+  // only. Back restores that selection. The fireplace keeps its controls.
+  auto &heating=p.modules[1];
+  heating.group="Heating";heating.icon="radiator";
+  heating.items[0]=make("Hearth","switch.hearth","fire","off");
+  heating.items[1].modes={"off","heat"};
+  Rig mixed(side,p);
+  mixed.enter("radiator");mixed.render();
+  assert(mixed.ui.page()==Page::Devices && !mixed.frame.has("Tap to turn on"));
+  mixed.center();mixed.render();
+  assert(mixed.ui.page()==Page::Climate && mixed.sent.empty());
+  mixed.icon("back");mixed.ui.turn(1);mixed.render();
+  assert(mixed.frame.has("Study") && mixed.frame.has("Off") && mixed.frame.has("Tap to heat"));
+  if(side==480)mixed.ui.press();else mixed.center();
+  assert(mixed.ui.page()==Page::Starting && mixed.sent.size()==1);
+  assert(mixed.sent[0]==Action("climate.study","climate.set_hvac_mode","heat"));
+  auto &radiator=mixed.profile.modules[1].items[1];
+  radiator.state="heat";radiator.current=19; radiator.temperature=22; ++radiator.targetRevision;
+  mixed.ui.contentChanged();mixed.ui.tick(850);mixed.render();
+  assert(mixed.ui.page()==Page::Climate && mixed.frame.has("Set temp") && mixed.frame.has("22°"));
+  mixed.icon("back");mixed.render();
+  assert(mixed.ui.page()==Page::Devices && mixed.ui.focus().index==1);
+  assert(mixed.frame.has("Study") && mixed.frame.has("Room 19°"));
+  radiator.state="off";mixed.ui.contentChanged();mixed.center();
+  assert(mixed.sent.size()==1 && mixed.ui.page()==Page::Devices);
+  mixed.render();assert(mixed.frame.has("Tap to heat"));
+  radiator.state="unavailable";mixed.ui.contentChanged();mixed.render();mixed.center();
+  assert(mixed.sent.size()==1 && mixed.ui.page()==Page::Devices);
+
+  // A press on the old power prompt cannot start a different mode.
+  Rig stale(side);
+  auto &changed=stale.profile.modules[1].items.front();
+  changed.state="off";changed.nativeTurnOn=true;
+  stale.enter("ac");stale.render();assert(stale.frame.has("Tap to turn on"));
+  changed.initialMode="heat";stale.ui.contentChanged();stale.center();
+  assert(stale.sent.empty());
+
+  Rig waiting(side);
+  auto &unknown=waiting.profile.modules[1].items.front();
+  unknown.state="off";unknown.modes.clear();
+  waiting.enter("ac");waiting.render();assert(waiting.frame.has("Waiting for HA"));
+  waiting.center();assert(waiting.sent.empty() && waiting.ui.startableClimateCount()==0);
 }
 void singleMode(int side){
   Rig r(side);
@@ -1036,7 +1403,7 @@ void climate(int side) {
   assert(r.sent.empty());
 
   auto p=build();
-  p.modules[1].items.push_back(make("Study","climate.study","radiator","off"));
+  p.modules[1].items.push_back(make("Study","climate.study","radiator","heat"));
   Rig many(side,p);
   many.enter("ac"); many.ui.turn(1); many.render(); assert(many.frame.has("Study"));
   many.center(); many.icon("back"); assert(many.ui.page()==Page::Devices);
@@ -1074,8 +1441,7 @@ void mediaAndScenes(int side) {
 }
 
 void returnFocus(int side,bool compact) {
-  // A confirmed start opens the temperature editor. Closing it on
-  // a press dial restores the parent control, even after an HA update.
+  // A confirmed start lands on Set temp. Only tapping it starts an edit.
   Rig r(side,build(),compact);
   auto &ac=r.profile.modules[1].items.front();
   ac.state="off";
@@ -1083,8 +1449,9 @@ void returnFocus(int side,bool compact) {
   if(compact) r.center(); else r.ui.press();
   assert(r.ui.page()==Page::Starting && r.sent.size()==1);
   assert(r.sent.front()==Action(ac.entity,"climate.set_hvac_mode","heat"));
-  ac.state="heat";r.ui.contentChanged();r.ui.tick(1500);
-  assert(r.ui.page()==Page::Target);
+  ac.state="heat";r.ui.contentChanged();r.ui.tick(1500);r.render();
+  assert(r.ui.page()==Page::Climate && r.frame.has("Set temp"));
+  r.center();assert(r.ui.page()==Page::Target);
   r.center();r.render();assert(r.frame.has("Set temp"));
   r.ui.contentChanged();r.render();assert(r.frame.has("Set temp"));
   if(compact)r.ui.press();else r.icon("back");assert(r.ui.page()==Page::Ring && r.sent.size()==1);
@@ -1115,7 +1482,10 @@ void compactMenu() {
   auto small=build();
   UI touch(small,Geometry::forPanel(360,1.40),false,{50,50});
   touch.connected=true;
-  touch.turn(1);touch.turn(1);touch.turn(1);touch.tap(180,180);touch.tap(180,180);
+  touch.turn(1);touch.turn(1);touch.turn(1);
+  Trace face(360);touch.render(face);
+  const auto &shortcut=face.icons.at(2);assert(shortcut.key=="ac");
+  touch.tap(shortcut.x,shortcut.y);touch.tap(180,180);
   assert(touch.page()==Page::Target);
   touch.tap(180,298);assert(touch.page()==Page::Climate);
   touch.turn(1);touch.turn(1);touch.turn(1);touch.tap(180,180);assert(touch.page()==Page::Ring);
@@ -1136,7 +1506,7 @@ void compactMenu() {
   heating.modules[1].items[0].icon="radiator";
   Rig heat(240,heating,true);
   heat.ui.turn(1); heat.ui.turn(1); heat.ui.turn(1); heat.render();
-  assert(heat.frame.has("Heating") && heat.frame.labels[0].size==24);
+  assert(heat.frame.has("Bed") && heat.frame.has("21°") && heat.frame.labels[1].size==24);
   auto icons=r.frame.icons;
   for (size_t i=0;i<icons.size();++i) {
     const auto &a=icons[i], &b=icons[(i+1)%icons.size()];
@@ -1180,6 +1550,34 @@ void compactMenu() {
 }
 
 void consistentText(int side,bool compact) {
+  // The single preview and the picker show the same start action.
+  if(!compact){
+    for(const auto *name:{"Studio AC","A much longer air conditioner name"}){
+      auto p=build(1);
+      auto &units=p.modules[1].items;
+      units[0].state="off";units[0].lastMode="cool";units[0].name=name;
+      Rig single(side,p);
+      units.push_back(make("Bedroom","climate.second","ac","off"));
+      Rig picker(side,p);
+      for(auto *r:{&single,&picker})for(int n=0;n<3;++n)r->ui.turn(1);
+      single.ui.tick(750);single.render();
+      picker.center();picker.render();
+      assert(single.ui.page()==Page::Ring && picker.ui.page()==Page::Devices);
+      const auto g=dial_ui::Geometry::forPanel(side,side==480?2.10:1.80);
+      const auto rows=g.innerType();
+      for(auto *r:{&single,&picker}){
+        assert(r->frame.labels.size()==3 && r->frame.has("Tap to cool"));
+        const auto &title=r->frame.labels[0],&value=r->frame.labels[1],&hint=r->frame.labels[2];
+        assert(title.y==r->mid-rows.offset && hint.y==r->mid+g.lowerOffset());
+        assert(title.size<=rows.title && hint.size<=rows.hint);
+        assert(value.key=="Off" && value.x==r->mid && value.y==r->mid && value.size==rows.value);
+      }
+      for(int j=0;j<3;++j){
+        const auto &a=single.frame.labels[j],&b=picker.frame.labels[j];
+        assert(a.key==b.key && a.x==b.x && a.y==b.y && a.size==b.size);
+      }
+    }
+  }
   // A shorter string can be the widest in pixels. Enter on the narrowest
   // choice, then compare every center value and position including Back.
   auto profile=build();
@@ -1188,7 +1586,7 @@ void consistentText(int side,bool compact) {
   lights[0].name="iiiiiiiiiiii"; lights[1].name="WWWWWW"; lights[2].name="TV";
   auto &ac=profile.modules[1].items.front();
   ac.modes={"off","heat","heat_cool","cool"};
-  ac.temperature=9.5f;
+  ac.temperature=9.5f;ac.current=20;
   Rig r(side,profile,compact);
   auto middle=[&]{
     r.render();
@@ -1256,17 +1654,21 @@ void consistentText(int side,bool compact) {
   }
   Rig home(side,profile,compact);
   home.ui.turn(1);
-  std::array<int,3> sizes{};
+  const auto rows=panel.innerType();
   for(int i=0;i<7;++i){
     home.render();
-    assert(home.frame.labels.size()==(compact?1:3));
-    for(size_t j=0;j<home.frame.labels.size();++j){
-      if(!i)sizes[j]=home.frame.labels[j].size;
-      // Weather has the entire daily range and climate uses a wider,
-      // brighter action caption. All three share a fixed row baseline.
-      if(compact || j!=2 || (i!=2 && i!=3 && i!=6))
-        assert(home.frame.labels[j].size==(!compact && j==1 && home.frame.labels[j].key=="Playing"?
-            (side==360?28:38):sizes[j]));
+    const auto &lines=home.frame.labels;
+    const bool summary=i==1 || i==2;
+    assert(lines.size()==(compact && !summary?1:3));
+    if(compact){
+      assert(lines[summary?1:0].size==panel.shortcutLabelSize());
+    }else{
+      assert(lines[0].size==rows.title && lines[0].y==home.mid-rows.offset);
+      assert(lines[1].size==rows.value && lines[1].y==home.mid);
+      // The date, track and longer prompts fit individually in the lower chord.
+      assert(lines[2].size>=panel.captionFloor() && lines[2].size<=rows.hint);
+      assert(lines[2].y==home.mid+panel.lowerOffset());
+      if(i==1 || i==6)assert(lines[2].size==rows.hint);
     }
     home.ui.turn(1);
   }
@@ -1438,6 +1840,58 @@ void swipeTests(int side,double inches,bool button) {
   if(!button || !g.compact){icon("back");assert(ui.page()==Page::Ring);}
 }
 
+void reorderAcrossHome(int side){
+  // Include Settings on either edge and in the middle. Disabled and
+  // clock-only rows must keep their positions in the saved profile.
+  for(int settings:{0,1,3})for(int direction:{-1,1}){
+    auto p=build();
+    p.settingsSlot=settings;
+    p.modules[2].enabled=false;
+    p.modules.push_back({"routines",true,{make("Wake","scene.wake","morning","off")}});
+    p.routinesOnRing=false;
+    Rig r(side,p,side==240);
+    r.ui.turn(1);
+    auto icons=[&]{
+      r.render();
+      std::vector<string> keys;
+      for(int i=0;i<6;++i)keys.push_back(r.frame.icons.at(i).key);
+      return keys;
+    };
+    const auto original=icons();
+    const int start=direction>0?5:1,finish=6-start;
+    const auto held=r.frame.icons.at(start);
+    auto shifted=original;
+    if(direction>0)std::rotate(shifted.begin()+1,shifted.end()-1,shifted.end());
+    else std::rotate(shifted.begin()+1,shifted.begin()+2,shifted.end());
+    assert(shifted.front()=="home" && shifted[finish]==held.key);
+    assert(r.ui.beginMove(held.x,held.y));
+    r.ui.turn(direction);
+    assert(icons()==shifted && r.ui.focus().slot==finish);
+    auto second=shifted;
+    std::swap(second[finish],second[finish+direction]);
+    r.ui.turn(direction);
+    assert(icons()==second && r.ui.focus().slot==finish+direction);
+    r.ui.turn(-direction);
+    assert(icons()==shifted && r.ui.focus().slot==finish);
+    r.ui.turn(-direction);
+    assert(icons()==original && r.ui.focus().slot==start);
+    r.ui.turn(direction);r.icon("home");
+    assert(!r.ui.moving() && icons()==original);
+    int saves=0;
+    r.ui.saveOrder=[&](const auto &order,int position){
+      ++saves;
+      assert(order.size()==p.modules.size() && order[2]==2 && order[5]==5);
+      for(size_t i=0;i<order.size();++i)r.profile.modules[i]=p.modules[order[i]];
+      r.profile.settingsSlot=position;
+      return true;
+    };
+    assert(r.ui.beginMove(held.x,held.y));
+    r.ui.turn(direction);r.center();
+    assert(saves==1 && !r.ui.moving() && icons()==shifted && r.ui.focus().slot==finish);
+    assert(r.sent.empty());
+  }
+}
+
 void reorder(int side){
   auto p=build();
   p.modules[1].enabled=false;
@@ -1496,9 +1950,9 @@ void weatherArtwork(int side) {
       for(const auto &line:r.frame.labels)if(line.key==value)assert(line.color==0xffffff);
       assert(r.frame.has("L 0° · H 9°"));
       for(const auto &line:r.frame.labels)if(line.key.rfind("L ",0)==0)
-        assert(line.size==(side==360?20:26));
+        assert(line.size==(side==360?24:32));
       for(const auto &line:r.frame.labels)if(line.key==value)
-        assert(type::Line(value).width(line.size)<=(dial_ui::Geometry::forPanel(side,side==360?1.8:2.1).cardWidth(dial_ui::Geometry::Line::Value)-(56*side+240)/480)*type::em);
+        assert(type::Line(value).width(line.size)<=(dial_ui::Geometry::forPanel(side,side==360?1.8:2.1).cardWidth(dial_ui::Geometry::Line::Value)-(62*side+240)/480)*type::em);
     }
     r.ui.returnToClock();
     sky.history={};
@@ -1601,8 +2055,8 @@ void liveControls(int side) {
     Rig lamps(side,build(n));
     lamps.ui.turn(1);lamps.ui.turn(1);
     if(n==1){
-      lamps.ui.tick(749);lamps.render();lamps.center();lamps.icon("lights");
-      assert(lamps.ui.page()==Page::Ring && lamps.sent.empty());
+      lamps.ui.tick(749);lamps.render();
+      assert(lamps.frame.has("On") && lamps.frame.labels.size()==2 && lamps.sent.empty());
     }
     lamps.ui.tick(750);lamps.render();
     assert(lamps.frame.has("Tap to turn off")== (n==1));
@@ -1611,9 +2065,11 @@ void liveControls(int side) {
       for(const auto &line:lamps.frame.labels)if(line.key=="Tap to turn off")
         assert(type::Line(line.key).width(line.size)<=g.cardWidth(dial_ui::Geometry::Line::Caption)*type::em);
     }
-    lamps.center();
-    assert(lamps.sent.size()==size_t(n==1));
-    assert(lamps.ui.page()==(n==1?Page::Ring:Page::Lights));
+    lamps.center();lamps.render();
+    if(n==1){
+      assert(lamps.ui.page()==Page::Ring && lamps.frame.has("Please wait"));
+      assert(lamps.sent.size()==1 && lamps.sent.front()==Action("light.item_0","light.turn_off",""));
+    }else assert(lamps.sent.empty() && lamps.ui.page()==Page::Lights);
   }
   Rig r(side);
   auto &unit=r.profile.modules[1].items.front();
@@ -1622,17 +2078,15 @@ void liveControls(int side) {
   int clockSize=0;
   for(const auto &label:r.frame.labels)if(label.key=="12:45")clockSize=label.size;
   r.ui.turn(1);r.ui.turn(1);
-  r.ui.tick(749);r.render();assert(!r.frame.has("Tap to turn on"));
-  r.center();assert(r.ui.page()==Page::Ring && r.sent.empty());
+  r.ui.tick(749);r.render();assert(r.frame.has("Off"));
+  assert(r.frame.labels.size()==2 && r.sent.empty());
   const auto before=r.ui.focus();
-  r.ui.tick(750);r.render();assert(r.frame.has("Tap to turn on"));
-  assert(r.frame.has(unit.name) && r.frame.has("Heat") && !r.frame.has("Off"));
-  // When the action rim appears, Heat uses the same middle row as the
-  // mode picker. The summary clock retains its larger, independent type.
+  r.ui.tick(750);r.render();assert(r.frame.has("Tap to heat"));
+  assert(r.ui.page()==Page::Ring && r.frame.has(unit.name) && r.frame.has("Off"));
   const auto rows=dial_ui::Geometry::forPanel(side,side==360?1.8:2.1).innerType();
-  for(const auto &line:r.frame.labels)if(line.key=="Heat")
-    assert(clockSize>rows.value && line.size==rows.value && line.x==r.mid && line.y==r.mid);
-  for(const auto &line:r.frame.labels)if(line.key=="Tap to turn on"){
+  assert(clockSize==rows.value);
+  assert(r.frame.labels[1].y==r.mid && r.frame.labels[1].size==rows.value);
+  for(const auto &line:r.frame.labels)if(line.key=="Tap to heat"){
     assert(line.color==0xffffff);
     assert(line.size>=side/24);
   }
@@ -1642,8 +2096,10 @@ void liveControls(int side) {
   acChoice.temperature=NAN;
   acChoice.modes={"off","cool","heat","fan_only","dry"};
   unsure.ui.turn(1);unsure.ui.turn(1);unsure.ui.turn(1);
-  unsure.ui.tick(750);unsure.render();assert(!unsure.frame.has("Tap to turn on"));
-  unsure.center();assert(unsure.ui.page()==Page::Mode && unsure.sent.empty());
+  unsure.ui.tick(750);unsure.render();
+  assert(unsure.ui.page()==Page::Ring && unsure.frame.has("Choose mode") && unsure.sent.empty());
+  unsure.center();unsure.render();
+  assert(unsure.ui.page()==Page::Mode && unsure.frame.has("Tap to turn on") && unsure.sent.empty());
   Rig staleMode(side);
   auto &unitMode=staleMode.profile.modules[1].items[0];
   unitMode.state="off";unitMode.lastMode="heat";
@@ -1651,6 +2107,8 @@ void liveControls(int side) {
   staleMode.ui.tick(750);staleMode.render();unitMode.lastMode="cool";
   staleMode.center();assert(staleMode.sent.empty());
   assert(!(before==r.ui.focus()));
+  r.icon("back");r.icon("ac");r.render();
+  assert(r.ui.page()==Page::Devices && r.frame.has("Tap to heat") && r.frame.has("Off") && r.sent.empty());
   r.center();r.center();
   assert(r.sent.size()==1 && r.sent[0]==Action(unit.entity,"climate.set_hvac_mode","heat"));
   assert(r.ui.page()==Page::Starting);
@@ -1660,7 +2118,8 @@ void liveControls(int side) {
     assert(type::Line(line.key).width(line.size)<=g.cardWidth(dial_ui::Geometry::Line::Value)*type::em);
   assert(r.frame.has("Starting"));
   unit.state="heat";r.ui.tick(1000);assert(r.ui.page()==Page::Starting);
-  unit.temperature=22;++unit.targetRevision;r.ui.tick(1200);assert(r.ui.page()==Page::Target);
+  unit.temperature=22;++unit.targetRevision;r.ui.tick(1200);r.render();
+  assert(r.ui.page()==Page::Climate && r.frame.has("Set temp") && r.frame.has("22°"));
   r.icon("back");r.ui.tick(40000);r.render();
   assert(r.ui.page()==Page::Clock);r.icon("ac");assert(r.ui.page()==Page::Target);
   r.icon("ac");assert(r.ui.page()==Page::Clock);
@@ -1690,9 +2149,20 @@ void modules(int side){
   heat.items[0].entity="climate.upstairs";
   heat.items[0].icon="radiator";
   p.modules={ac,heat};
+  // A heating radiator and a radiator group share one shortcut color.
+  auto heatingColor=[&](const Profile &profile){
+    Rig ring(side,profile,compact);
+    ring.ui.turn(1);ring.render();
+    const auto &icon=ring.frame.icons.at(2);
+    assert(icon.key=="radiator" && icon.color==dial_ui::theme::heat);
+  };
+  heatingColor(p);
+  auto radiators=p;
+  radiators.modules[1].items.push_back(make("Study","climate.study","radiator","off"));
+  heatingColor(radiators);
   Rig r(side,p,compact);
   r.ui.turn(1);r.ui.turn(1);r.ui.turn(1);r.render();
-  assert(r.frame.has("Upstairs"));
+  assert(r.frame.has(heat.items[0].name));
   r.icon("radiator");assert(r.ui.page()==Page::Climate);
   r.center();r.ui.turn(1);r.center();
   assert(std::get<0>(r.sent.back())=="climate.upstairs");
@@ -1760,6 +2230,7 @@ void modules(int side){
   interrupted.ui.turn(1);interrupted.render();
   const auto shortcut=interrupted.frame.icons.at(1);
   assert(interrupted.ui.beginMove(shortcut.x,shortcut.y));
+  interrupted.ui.turn(-1); // A doorbell still interrupts a reordered preview.
   interrupted.profile.modules[0].items[3].bellPending=true;
   interrupted.ui.tick(100);
   assert(interrupted.ui.page()==Page::Gate && interrupted.ui.camera() && !interrupted.ui.moving());
@@ -2297,7 +2768,11 @@ int main() {
   std::puts("PASS separate shortcut and control pages, press to return and eight-button clearance");
   for (int side : {240,360,480}) {
     weatherArtwork(side);
+    earlyRingTap(side);
+    singleDeviceDwell(side);
+    startHints(side);
     singleLightBack(side);
+    reorderAcrossHome(side);
     if(side>=360){
       singleLightShortcuts(side);
       reorder(side);
@@ -2401,7 +2876,7 @@ int main() {
     menu(side);
     if(side==360){lightControls();macControls();macSources();macTimeout();localControls();clockIdentity();clockSelection();clockShortcutChoices();}
     for (int n=1;n<=14;++n) lights(side,n);
-    musicClock(side); climate(side); mediaAndScenes(side); stress(side);
+    musicClock(side); climate(side); offClimatePower(side); mediaAndScenes(side); stress(side);
     std::printf("PASS %d px, all 32 module combinations, 1–14 lights and guarded actions\n",side);
   }
 }

@@ -95,6 +95,7 @@ api:
               root["home_icon_choice"] = true;
               root["clock_reading_style"] = true;
               root["climate_scale"] = true;
+              if(ud::screen)root["climate_startable"]=ud::screen->startableClimateCount();
               root["room_sensor_modes"] = true;
               root["clock_range_without_room"] = true;
               root["light_group_editor"] = true;

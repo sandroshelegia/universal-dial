@@ -70,6 +70,8 @@ The default prefix in Home Assistant is `esphome.unified_dial_`. The individual 
 A `saved` response precedes a restart to register new subscriptions. Re-read to verify. An `unchanged` result skips the restart. On `conflict`, reload and reconcile edits. The remaining results are `invalid`, `busy` and `storage`. Saving sends no appliance commands.
 
 
+The optional `climate_startable` field of `read_settings` counts off climate entities in enabled modules with a usable startup mode or native power action. This lets an installer verify the connected dial without activating equipment.
+
 When Weather is enabled, read_settings also reports forecast_days and forecast_hours. Each counts the currently cached entries for the corresponding row, excluding today's range from the four upcoming days.
 
 The read-only `max_buttons` counts Home and Settings plus enabled modules. Hidden modules consume no slots. The card checks the limit before saving and the firmware checks it again before writing. The `compact` flag selects separate menu and control pages. The `icon_px` and `home_icon_px` fields give the dashboard the renderer’s regular and Home icon sizes in pixels. Hardware properties come from the board package and are read-only. They are excluded from the saved JSON profile. A new board can supply its own identifier, geometry, color calibration and press capability without adding a new board name to the dashboard or shared menu code.
