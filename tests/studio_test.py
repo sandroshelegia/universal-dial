@@ -105,7 +105,9 @@ def check(browser):
         return rows.length && rows.every(i=>{
             const row=rowNames.indexOf(rowOf[i]),[font,x,y]=corrected(i);
             return font===[36,56,32][row] && y===[185,240,293][row] &&
-                (x===240 || !textKey(i) || (row===0 && keys(k).some(j=>!textKey(j))) || (row===2 && ['DeskSplit','Stand','Sitting'].includes(k))) &&
+                (x===240 || !textKey(i) || (row===0 && keys(k).some(j=>!textKey(j))) ||
+                 (k==='Units' && row===1 && x>240 && rows.some(j=>
+                     !textKey(j) && rowOf[j]==='Middle' && corrected(j)[1]<240 && roles[j][0]==='cool'))) &&
                 scaled(i,360)[0]===[27,42,24][row] && scaled(i,360)[2]===[139,180,220][row];
         });
     })""")

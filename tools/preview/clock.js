@@ -55,8 +55,7 @@ function infer(m,mem,side,seed){
     const type=i>=48?(size===80?'Symbol':null):
       dist<12?(size<50||!/^[-0-9]/.test(text)?'Choice':'Number'):y<mid?'Heading':'Caption';
     // Read semantic row centers from the renderer before applying edits.
-    const initialLower=engine.lowerOffset();
-    const row=rowNames[[mid-m[25],mid,mid+(section(mode)===2?initialLower:m[25])].indexOf(y)];
+    const row=rowNames[[mid-m[25],mid,mid+engine.lowerOffset()].indexOf(y)];
     const desk=["Desk","DeskSplit","Stand","Sitting"].includes(mode);
     if(section(mode)===2 && row && !desk){
       rowOf[key]=row;

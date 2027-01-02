@@ -33,10 +33,11 @@ def run(browser):
             assert not errors,errors
             p.close()
             continue
-        assert p.locator('#a .entry').nth(1).locator('input').first.input_value()=='53', p.evaluate('panels[0].rows[1].size')
-        assert p.locator('#b .entry').nth(1).locator('input').first.input_value()=='70'
+        # The ring shares its 56 px middle row with inner menus, scaled from 480 px.
+        for panel, size in [('a', 42), ('b', 56)]:
+            assert p.locator('#'+panel+' .entry').nth(1).locator('input').first.input_value()==str(size)
         p.locator('#a .entry').nth(1).locator('input').first.fill('49')
-        assert p.evaluate('panels[0].rows[1].size===49 && panels[1].rows[1].size===70')
+        assert p.evaluate('panels[0].rows[1].size===49 && panels[1].rows[1].size===56')
         with p.expect_download() as download:
             p.click('#save')
         exported=json.loads(download.value.path().read_text())
@@ -44,7 +45,7 @@ def run(browser):
         assert exported['panels'][0]['lines'][1]['sizeScreenPercent']==13.611
         assert round(exported['layout']['buttonPercent'],3)==19.167
         first=exported['panels'][0]['editedViews'][0]['elements'][0]
-        assert first['originalPx']['size']==53 and first['adjustedPx']['size']==49
+        assert first['originalPx']['size']==42 and first['adjustedPx']['size']==49
         assert not exported['panels'][1]['editedViews']
         p.select_option('#screen',label='Clock')
         p.select_option('#units','px')
@@ -63,16 +64,16 @@ def run(browser):
         p.select_option('#screen',label='Main ring')
         assert p.evaluate('panels[0].rows[1].size')==49
         p.click('#undo')
-        assert p.evaluate('panels[0].rows[1].size')==53
+        assert p.evaluate('panels[0].rows[1].size')==42
         p.set_input_files('#layoutFile',dict(name='bad.json',mimeType='application/json',buffer=b'{}'))
         p.wait_for_function("id('error').textContent.includes('Could not open')")
-        assert p.evaluate('panels[0].rows[1].size')==53
+        assert p.evaluate('panels[0].rows[1].size')==42
         p.set_input_files('#layoutFile',dict(name='old.json',mimeType='application/json',
             buffer=json.dumps({k:v for k,v in exported.items() if k not in {'version','positionMode'}}).encode()))
         p.wait_for_function("panels[0].rows[1].size===49")
         p.select_option('#units','auto')
         p.click('#a .clear')
-        assert p.evaluate('panels[0].rows[1].size')==53
+        assert p.evaluate('panels[0].rows[1].size')==42
         p.fill('#button','20')
         assert p.locator('#b .dimensions b').first.inner_text()=='96 px'
         p.click('#defaults')
@@ -169,9 +170,12 @@ def run(browser):
                 assert p.evaluate('''panels.every(p=>{
                     const mid=p.side/2,r=p.m[4]/2-p.m[28];
                     const top=p.rows.find(t=>t.text==='Living Room');
-                    return top && top.x===mid && top.width>=top.advance &&
-                        p.rows.filter(t=>t.i<iconBase).every(t=>t.box[4]<=r) &&
-                        !p.rows.some(t=>t.i>=iconBase && Math.hypot(t.x-mid,t.y-mid)<p.m[4]/2);
+                    const mode=p.rows.find(t=>t.i>=iconBase && t.text==='cool' && t.y===mid);
+                    const target=p.rows.find(t=>t.text==='22°' && t.y===mid);
+                    const room=p.rows.find(t=>t.text==='Room 24°' && t.y>mid);
+                    return top && top.x===mid && top.width>=top.advance && mode && target && room &&
+                        mode.box[2]<=target.box[0] && room.x===mid &&
+                        p.rows.filter(t=>t.i<iconBase || t===mode).every(t=>t.box[4]<=r);
                 })''')
             if key in ('Presets','Scenes','LampMenu'):
                 def check_word(text):
@@ -235,8 +239,11 @@ def run(browser):
                     if(viewName()==='ClockRangeEdit' && !p.m[13]){
                         const back=p.rows.find(r=>r.text==='back');
                         const low=p.rows.find(r=>r.text==='L 11°'),high=p.rows.find(r=>r.text==='H 21°');
-                        return back && low && high && low.y===temp.y && high.y===temp.y &&
-                            back.y+p.m[1]/2<temp.box[1] && temp.box[3]<time.box[1] && time.y===p.side/2;
+                        const control=p.rows.find(r=>r.text==='ac' && r.y>p.side/2);
+                        const setpoint=p.rows.find(r=>r.text==='22°' && r.y>p.side/2);
+                        return !back && control && setpoint && control.y<setpoint.y &&
+                            low && high && low.y===temp.y && high.y===temp.y &&
+                            temp.box[3]<time.box[1] && time.y===p.side/2;
                     }
                     if(!range)return false;
                     const icon=p.rows.find(r=>r.i>=iconBase && r.y===temp.y);
@@ -251,7 +258,7 @@ def run(browser):
                 p.click('#a .sizes')
                 p.click('#a .math')
                 assert '360 × 19.1667%' in p.locator('#a .line-editor').inner_text()
-                assert p.evaluate('panels[0].rows[1].size===53 && panels[1].rows[1].size===70')
+                assert p.evaluate('panels[0].rows[1].size===42 && panels[1].rows[1].size===56')
                 p.click('#a .type')
         print('Checked',len(views),'examples and',len(set(views.values())),'firmware pages per dial')
         p.select_option('#screen','Main ring')
